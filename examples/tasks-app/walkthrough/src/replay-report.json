@@ -3,6 +3,7 @@
  "steps": 63,
  "files_built": 11,
  "final_matches_repo": true,
+ "sources_hash": "00ba1b8236e6ba88c11ca0a8f8943b214b88c60aa3daf0411736f9f240658468",
  "checkpoints": {
   "s026": {
    "cmd": "python3 -m tasks add \"Buy milk\"\npython3 -m tasks add \"Walk dog\"\npython3 -m tasks list",
@@ -24,7 +25,7 @@
    "cmd": "python3 -m unittest -v",
    "ok": true,
    "exit": 0,
-   "output": "test_add_gives_increasing_ids (tests.test_service.TaskServiceTest.test_add_gives_increasing_ids) ... ok\ntest_complete_and_filter_pending (tests.test_service.TaskServiceTest.test_complete_and_filter_pending) ... ok\ntest_tasks_survive_a_restart (tests.test_service.TaskServiceTest.test_tasks_survive_a_restart) ... ok\ntest_unknown_id_raises (tests.test_service.TaskServiceTest.test_unknown_id_raises) ... ok\n\n----------------------------------------------------------------------\nRan 4 tests in 0.008s\n\nOK",
+   "output": "test_add_gives_increasing_ids (tests.test_service.TaskServiceTest.test_add_gives_increasing_ids) ... ok\ntest_complete_and_filter_pending (tests.test_service.TaskServiceTest.test_complete_and_filter_pending) ... ok\ntest_tasks_survive_a_restart (tests.test_service.TaskServiceTest.test_tasks_survive_a_restart) ... ok\ntest_unknown_id_raises (tests.test_service.TaskServiceTest.test_unknown_id_raises) ... ok\n\n----------------------------------------------------------------------\nRan 4 tests in 0.023s\n\nOK",
    "missing": [],
    "dir": null
   },
@@ -32,7 +33,7 @@
    "cmd": "TASKS_FILE=./my-tasks.json python3 -m tasks add \"  \"\nTASKS_FILE=./my-tasks.json python3 -m tasks add \"Read a book\"\ncat my-tasks.json\npython3 -m unittest",
    "ok": true,
    "exit": 0,
-   "output": "Added #1: Read a book\n[\n  {\n    \"id\": 1,\n    \"title\": \"Read a book\",\n    \"done\": false,\n    \"created\": \"2026-12-11T17:08:00\"\n  }\n]Error: title must not be empty\n.....\n----------------------------------------------------------------------\nRan 5 tests in 0.008s\n\nOK",
+   "output": "Added #1: Read a book\n[\n  {\n    \"id\": 1,\n    \"title\": \"Read a book\",\n    \"done\": false,\n    \"created\": \"2026-12-13T23:42:46\"\n  }\n]Error: title must not be empty\n.....\n----------------------------------------------------------------------\nRan 5 tests in 0.007s\n\nOK",
    "missing": [],
    "dir": null
   }

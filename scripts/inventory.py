@@ -12,19 +12,21 @@ from __future__ import annotations
 
 import argparse
 import ast
-import fnmatch
 import json
 import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from safety import is_secret_name, match_any  # noqa: E402,F401  (match_any is re-exported for callers)
+
+# Files above this size are almost always generated or minified; parsing them adds noise, not insight.
+MAX_SOURCE_BYTES = 400_000
+
 IGNORE_DIRS = {".git", ".hg", ".svn", "node_modules", "venv", ".venv", "env", "__pycache__",
                "dist", "build", "target", ".next", ".nuxt", "coverage", ".idea", ".vscode",
                ".mypy_cache", ".pytest_cache", ".ruff_cache", ".tox", ".gradle", "vendor",
                "walkthrough", ".dart_tool", "Pods", ".terraform"}
-SECRET_PATTERNS = [".env", ".env.*", "*.pem", "*.key", "*.p12", "*.pfx", "id_rsa*", "id_ed25519*",
-                   "*credentials*.json", "*secret*", ".npmrc", ".pypirc", "*.keystore"]
-SECRET_ALLOW = [".env.example", ".env.sample", ".env.template"]
 GENERATED = ["package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "uv.lock",
              "Cargo.lock", "go.sum", "Gemfile.lock", "composer.lock", "*.min.js", "*.map",
              "Pipfile.lock", "*.snap"]
@@ -40,11 +42,6 @@ LANG = {".py": "python", ".js": "js", ".jsx": "js", ".mjs": "js", ".cjs": "js", 
         ".yaml": "yaml", ".html": "html", ".css": "css", ".scss": "css", ".sql": "sql"}
 CODE_LANGS = {"python", "js", "ts", "go", "rust", "java", "kotlin", "csharp", "ruby", "php", "c",
               "cpp", "swift", "shell"}
-
-
-def match_any(path, patterns):
-    base = os.path.basename(path)
-    return any(fnmatch.fnmatch(base, p) or fnmatch.fnmatch(path, p) for p in patterns)
 
 
 def is_test(path):
@@ -65,7 +62,10 @@ def scan(root, include, exclude):
                 continue
             if exclude and match_any(rel, exclude):
                 continue
-            if match_any(rel, SECRET_PATTERNS) and not match_any(rel, SECRET_ALLOW):
+            if os.path.islink(full):
+                skipped.append({"path": rel, "reason": "symlink: not followed"})
+                continue
+            if is_secret_name(rel):
                 skipped.append({"path": rel, "reason": "secret-like: never read"})
                 continue
             try:
@@ -336,7 +336,8 @@ def build(root, include, exclude):
     ctx = {}
     gomod = os.path.join(root, "go.mod")
     if os.path.exists(gomod):
-        m = re.search(r"^module\s+(\S+)", open(gomod, encoding="utf-8").read(), re.M)
+        with open(gomod, encoding="utf-8") as f:
+            m = re.search(r"^module\s+(\S+)", f.read(), re.M)
         ctx["go_module"] = m.group(1) if m else None
 
     nodes, edges = [], []
@@ -356,9 +357,10 @@ def build(root, include, exclude):
         nodes.append({"id": f"file:{p}", "kind": "file", "name": os.path.basename(p), "path": p,
                       "parent": f"dir:{os.path.dirname(p) or '.'}", "lang": f["lang"], "test": f["test"],
                       "lines": f.get("lines")})
-        if f["binary"] or f["lang"] not in CODE_LANGS or f["bytes"] > 400_000:
+        if f["binary"] or f["lang"] not in CODE_LANGS or f["bytes"] > MAX_SOURCE_BYTES:
             continue
-        text = open(os.path.join(root, p), encoding="utf-8", errors="replace").read()
+        with open(os.path.join(root, p), encoding="utf-8", errors="replace") as fh:
+            text = fh.read()
         if f["lang"] == "python":
             imports, symbols, raw_refs = py_symbols(p, text, index)
             heuristic = False
@@ -405,7 +407,7 @@ def build(root, include, exclude):
                     mvisible.setdefault(short, []).append((target, s))
         for owner, names in info["refs"]:
             src = f"file:{p}" if owner == "<module>" else f"sym:{p}::{owner}"
-            for name in names:
+            for name in sorted(names):
                 if name not in visible and len(mvisible.get(name, [])) == 1:
                     target, ts = mvisible[name][0]
                     add_edge(src, f"sym:{target}::{ts['name']}", "calls", True)
@@ -418,7 +420,7 @@ def build(root, include, exclude):
                                      info["heuristic"])
         for owner, names in info["refs"]:
             src = f"file:{p}" if owner == "<module>" else f"sym:{p}::{owner}"
-            for name in names:
+            for name in sorted(names):
                 for target, ts in visible.get(name, []):
                     if ts["name"] == owner:
                         continue
@@ -435,7 +437,8 @@ def build(root, include, exclude):
     langs = {}
     for f in files:
         langs[f["lang"]] = langs.get(f["lang"], 0) + (f.get("lines") or 0)
-    return {"root": os.path.abspath(root), "files": files, "skipped": skipped, "nodes": nodes,
+    # "root" is never the absolute path: inventory.json sits in the repo and may be committed
+    return {"root": ".", "files": files, "skipped": skipped, "nodes": nodes,
             "edges": edges, "entry_points": entry, "languages": langs,
             "manifests": [f["path"] for f in files if f["manifest"]],
             "notes": "Python edges come from ast and are reliable. Edges marked heuristic come from "

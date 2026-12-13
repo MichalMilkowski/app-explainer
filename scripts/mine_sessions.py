@@ -6,9 +6,15 @@
                                                    condensed transcript: user prompts, Claude's explanations,
                                                    and which files each turn created or edited
 
-Sessions live in ~/.claude/projects/<project path with every non-alphanumeric char replaced by '->/.
-Nothing is read unless the user picked the session IDs. Tool outputs are not included (they can hold
-secrets and are huge); only tool names and file paths are.
+Sessions live in ~/.claude/projects (or $CLAUDE_CONFIG_DIR/projects), one folder per working directory,
+named after its path with every non-alphanumeric character replaced by '-'. Only sessions whose recorded
+working directory is the app or a folder inside it are used: that encoding also matches sibling projects
+(/x/app and /x/app-v2), so the folder name alone is not trusted.
+
+Nothing beyond the list is read unless the user picked the session IDs. Tool outputs and shell command
+text are never included (they can hold secrets); only tool names, file paths and command descriptions.
+Prompts and replies are redacted for well-known token formats, and the output folder gets a .gitignore
+entry for the extract so it is not committed by accident.
 """
 
 from __future__ import annotations
@@ -21,16 +27,48 @@ import re
 import sys
 from datetime import datetime
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from safety import ensure_gitignore, redact  # noqa: E402
+
+FIRST_PROMPT_CHARS = 160   # one line in the session list
+DEFAULT_MAX_CHARS = 1500   # per prompt or reply in an extract: about a screen; long pastes are cut
+MIN_ID_CHARS = 8           # session ids are UUIDs; 8 characters (as shown by `list`) are unique in practice
+
+
+def projects_base():
+    return os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "projects")
+
 
 def project_dirs(app_root):
-    base = os.path.expanduser("~/.claude/projects")
-    full = os.path.abspath(app_root)
-    enc = re.sub(r"[^A-Za-z0-9]", "-", full)
+    """Candidate folders: the app's own, and folders whose names start with it (sub-folders or siblings)."""
+    base = projects_base()
+    enc = re.sub(r"[^A-Za-z0-9]", "-", os.path.abspath(app_root))
     dirs = [os.path.join(base, enc)] if os.path.isdir(os.path.join(base, enc)) else []
-    # also sessions started in sub-folders of the app
-    for d in sorted(glob.glob(os.path.join(base, enc + "-*"))):
-        dirs.append(d)
+    dirs += sorted(glob.glob(os.path.join(base, glob.escape(enc) + "-*")))
     return dirs
+
+
+def session_cwd(path):
+    for rec in iter_records(path):
+        if rec.get("cwd"):
+            return rec["cwd"]
+    return None
+
+
+def in_app(path, app_root):
+    """True when the session ran in the app folder or inside it."""
+    cwd = session_cwd(path)
+    if not cwd:
+        return False
+    root, cwd = os.path.realpath(app_root), os.path.realpath(cwd)
+    return cwd == root or cwd.startswith(root.rstrip(os.sep) + os.sep)
+
+
+def app_sessions(app_root):
+    for d in project_dirs(app_root):
+        for p in sorted(glob.glob(os.path.join(d, "*.jsonl"))):
+            if in_app(p, app_root):
+                yield d, p
 
 
 def iter_records(path):
@@ -83,7 +121,7 @@ def summarize(path):
                     if fp:
                         edits.add(fp)
     return {"id": os.path.splitext(os.path.basename(path))[0], "path": path, "start": start, "end": end,
-            "prompts": turns, "files_edited": sorted(edits), "first_prompt": first_prompt[:160],
+            "prompts": turns, "files_edited": sorted(edits), "first_prompt": redact(first_prompt[:FIRST_PROMPT_CHARS]),
             "title": title, "kb": round(os.path.getsize(path) / 1024)}
 
 
@@ -98,11 +136,10 @@ def fmt_date(ts):
 
 def cmd_list(args):
     sessions = []
-    for d in project_dirs(args.app_root):
-        for p in glob.glob(os.path.join(d, "*.jsonl")):
-            s = summarize(p)
-            s["folder"] = os.path.basename(d)
-            sessions.append(s)
+    for d, p in app_sessions(args.app_root):
+        s = summarize(p)
+        s["folder"] = os.path.basename(d)
+        sessions.append(s)
     sessions.sort(key=lambda s: s["start"] or "")
     if args.json:
         print(json.dumps(sessions, indent=1))
@@ -115,7 +152,7 @@ def cmd_list(args):
         print(f"{n:>2}. {s['id'][:8]}  {fmt_date(s['start'])} → {fmt_date(s['end'])}  "
               f"{s['prompts']} prompts, {len(s['files_edited'])} files edited, {s['kb']} KB")
         if s["title"]:
-            print(f"    title: {s['title']}")
+            print(f"    title: {redact(s['title'])}")
         print(f"    first prompt: {s['first_prompt']}")
         if s["files_edited"]:
             shown = ", ".join(os.path.relpath(f, os.path.abspath(args.app_root)) for f in s["files_edited"][:6])
@@ -124,16 +161,18 @@ def cmd_list(args):
 
 
 def cmd_extract(args):
+    short = [w for w in args.ids if len(w) < MIN_ID_CHARS]
+    if short:
+        sys.exit(f"ids must have at least {MIN_ID_CHARS} characters (as shown by 'list'): {', '.join(short)}")
+    available = {os.path.splitext(os.path.basename(p))[0]: p for _, p in app_sessions(args.app_root)}
     found = {}
-    for d in project_dirs(args.app_root):
-        for p in glob.glob(os.path.join(d, "*.jsonl")):
-            sid = os.path.splitext(os.path.basename(p))[0]
-            for want in args.ids:
-                if sid.startswith(want):
-                    found[sid] = p
-    missing = [w for w in args.ids if not any(s.startswith(w) for s in found)]
-    if missing:
-        print(f"not found: {', '.join(missing)}", file=sys.stderr)
+    for want in args.ids:
+        hits = [sid for sid in available if sid.startswith(want)]
+        if len(hits) > 1:
+            sys.exit(f"ambiguous id {want}: matches {', '.join(h[:12] for h in hits)}; give more characters")
+        if not hits:
+            sys.exit(f"no session of this app matches {want}: run 'list' and copy an id")
+        found[hits[0]] = available[hits[0]]
     root = os.path.abspath(args.app_root)
     out = []
     for sid, p in sorted(found.items(), key=lambda kv: summarize(kv[1])["start"] or ""):
@@ -149,26 +188,31 @@ def cmd_extract(args):
                 text = user_text(msg)
                 if is_real_prompt(rec, text):
                     turn += 1
-                    out.append(f"\n## Turn {turn} · {when}\n**User:** {text.strip()[:args.max_chars]}\n")
+                    out.append(f"\n## Turn {turn} · {when}\n**User:** {redact(text.strip()[:args.max_chars])}\n")
             elif rec.get("type") == "assistant":
                 for item in msg.get("content", []) or []:
                     if not isinstance(item, dict):
                         continue
                     if item.get("type") == "text" and item.get("text", "").strip():
-                        out.append(f"**Claude:** {item['text'].strip()[:args.max_chars]}\n")
+                        out.append(f"**Claude:** {redact(item['text'].strip()[:args.max_chars])}\n")
                     elif item.get("type") == "tool_use":
                         inp = item.get("input") or {}
                         fp = inp.get("file_path") or inp.get("notebook_path")
                         if fp:
                             out.append(f"- `{item['name']}` {os.path.relpath(fp, root)}\n")
                         elif item.get("name") == "Bash":
-                            out.append(f"- `Bash` {str(inp.get('description') or inp.get('command', ''))[:120]}\n")
+                            # the description only: command text can hold tokens (export KEY=..., curl -H ...)
+                            desc = str(inp.get("description") or "(command not shown)")[:120]
+                            out.append(f"- `Bash` {redact(desc)}\n")
     text = "".join(out)
     if args.out == "-":
         print(text)
     else:
+        folder = os.path.dirname(os.path.abspath(args.out))
+        os.makedirs(folder, exist_ok=True)
         with open(args.out, "w", encoding="utf-8") as f:
             f.write(text)
+        ensure_gitignore(folder, [os.path.basename(args.out)])
         print(f"wrote {len(text)} chars from {len(found)} session(s) -> {args.out}", file=sys.stderr)
 
 
@@ -182,7 +226,7 @@ def main():
     b.add_argument("app_root")
     b.add_argument("ids", nargs="+")
     b.add_argument("-o", "--out", default="-")
-    b.add_argument("--max-chars", type=int, default=1500)
+    b.add_argument("--max-chars", type=int, default=DEFAULT_MAX_CHARS)
     args = ap.parse_args()
     {"list": cmd_list, "extract": cmd_extract}[args.cmd](args)
 

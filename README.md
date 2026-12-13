@@ -17,11 +17,15 @@ See [`examples/tasks-app/`](examples/tasks-app/): a small to-do CLI with a compl
 
 ## Install
 
-Copy or clone this folder into your Claude Code skills directory:
+Personal scope (all your projects), pinned to a release:
 
 ```bash
-git clone https://github.com/MichalMilkowski/app-explainer ~/.claude/skills/app-explainer
+git clone --branch v1.1.0 https://github.com/MichalMilkowski/app-explainer ~/.claude/skills/app-explainer
 ```
+
+Project scope (shared with your team): clone into `.claude/skills/app-explainer` inside the repo and commit it.
+
+Check with `/skills`. If the skill doesn't appear, restart Claude Code.
 
 Then ask Claude Code something like *"explain how this app was built, step by step"* or *"make a from-scratch walkthrough of this repo"*.
 
@@ -33,15 +37,37 @@ Claude writes **data only** (JSON steps and explanations); the page is a fixed t
 |---|---|
 | `scripts/inventory.py` | Scans files, imports, classes, functions and calls (Python via `ast`, other languages heuristically). Skips secret-like files. |
 | `scripts/mine_sessions.py` | Lists and condenses past Claude Code sessions for the app (only with user opt-in). |
-| `scripts/replay.py` | Applies every step to an empty folder, checks the result equals the repo byte for byte, runs checkpoints, lints. |
-| `scripts/build.py` | Merges architecture explanations and writes the final HTML. Refuses to build if replay failed. |
+| `scripts/replay.py` | Applies every step to an empty folder, checks the result equals the repo byte for byte, lints, and runs checkpoints after approval. |
+| `scripts/build.py` | Merges architecture explanations and writes the final HTML. Refuses to build if replay failed or is stale, or if the page would contain a secret. |
 
 Full workflow: [`SKILL.md`](SKILL.md). Formats and writing rules: [`references/`](references/).
+
+## Security and privacy
+
+- Everything stays local. The page loads nothing from the network, and its Content-Security-Policy blocks every request.
+- Secret-like files (`.env`, keys, credentials, local databases, …) are never read, and symlinks are never followed. `build.py` refuses to write a page that contains a well-known key or token format.
+- Checkpoints run the app's own commands only after you approve the list (`replay.py --list-checkpoints`, then `--run --yes`). They run in a temp copy with an isolated HOME and a minimal environment (no API keys). For a repo you don't trust, run Claude Code in a container or VM.
+- Past Claude Code sessions are read only if you pick them, and only ones that ran in this app's folder. Extracts are redacted and git-ignored.
+- Claude treats repo files and transcripts as data, never as instructions.
 
 ## Requirements
 
 - Claude Code
-- Python 3 (no third-party packages)
+- Python 3.8+ (standard library only)
+- A POSIX shell for checkpoints: Linux, macOS or WSL on Windows
+
+## Testing
+
+```bash
+sh tests/smoke.sh                        # replays the example (runs its checkpoints), rebuilds it, runs unit tests
+python3 -m unittest discover -s tests    # unit tests only: path, secret, checkpoint and session guards
+```
+
+`evals/evals.json` holds end-to-end scenarios (including a repo with a `.env` and one with a prompt injection), with fixtures in `evals/files/`. Run them with the `skill-creator` skill, with and without this skill, on Haiku, Sonnet and Opus.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

@@ -19,14 +19,22 @@ Operations (each may carry its own "file", otherwise the step's "file" is used):
   rename {to}
   delete_file {}
 Text fields may be a string (used as-is) or a list of lines (joined with "\n", plus a final "\n").
+
+Every path must be relative to the app, without "..". copy only reads files inside the app that are not
+secret-like (see safety.py).
 """
 
 from __future__ import annotations
 
 import glob
+import hashlib
 import json
 import os
 import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from safety import UnsafePath, check_rel_path, safe_repo_file  # noqa: E402
 
 TEXT_KEYS = ("text", "anchor", "find")
 OP_KINDS = {"create", "append", "insert_after", "insert_before", "replace", "delete",
@@ -93,6 +101,12 @@ def apply_op(fs, op, default_file, repo_root=None):
         raise OpError(f"unknown op {kind!r}")
     if not path:
         raise OpError(f"op {kind} has no file")
+    try:
+        check_rel_path(path)
+        if kind == "rename":
+            check_rel_path(op.get("to"))
+    except UnsafePath as e:
+        raise OpError(f"{kind}: {e}") from None
 
     if kind == "create":
         if path in fs and not op.get("overwrite"):
@@ -102,7 +116,10 @@ def apply_op(fs, op, default_file, repo_root=None):
     if kind == "copy":
         if repo_root is None:
             raise OpError("copy needs the repo root")
-        full = os.path.join(repo_root, path)
+        try:
+            full = safe_repo_file(repo_root, path)
+        except UnsafePath as e:
+            raise OpError(f"copy: {e}") from None
         if not os.path.isfile(full):
             raise OpError(f"copy: {path} not found in repo")
         with open(full, encoding="utf-8", errors="surrogateescape") as f:
@@ -163,3 +180,10 @@ SENTENCE_END = re.compile(r"[.!?](\s|$)")
 
 def sentence_count(text):
     return len(SENTENCE_END.findall(text.strip())) or (1 if text.strip() else 0)
+
+
+def sources_hash(meta, steps):
+    """Fingerprint of meta + steps. replay.py stores it; build.py refuses a report made for other steps."""
+    clean = [{k: v for k, v in st.items() if not k.startswith("_")} for st in steps]
+    blob = json.dumps({"meta": meta, "steps": clean}, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()

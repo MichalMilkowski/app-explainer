@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="__CSP__">
 <title>Walkthrough</title>
 <style>
 :root{
@@ -659,7 +660,8 @@ function renderArch() {
     let d;
     if (a.col === b.col) { const x = a.x + a.w, bend = 30 + Math.min(60, Math.abs(ya - yb) / 4); d = `M${x},${ya} C${x + bend},${ya} ${x + bend},${yb} ${x},${yb}`; }
     else { const r = b.x > a.x, x1 = r ? a.x + a.w : a.x, x2 = r ? b.x : b.x + b.w, mx = (x1 + x2) / 2; d = `M${x1},${ya} C${mx},${ya} ${mx},${yb} ${x2},${yb}`; }
-    svg += `<path class="aedge ${e.kind} ${e.heuristic ? "heur" : ""}" data-ae="${k}" d="${d}" marker-end="url(#am-${e.kind})"/><path class="ahit" data-ae="${k}" d="${d}"/>`;
+    const ek = ["imports", "calls", "uses", "inherits"].includes(e.kind) ? e.kind : "uses";
+    svg += `<path class="aedge ${ek} ${e.heuristic ? "heur" : ""}" data-ae="${k}" d="${d}" marker-end="url(#am-${ek})"/><path class="ahit" data-ae="${k}" d="${d}"/>`;
   });
   wrap.innerHTML = svg + `</svg>`;
   wrap.__edges = edges; wrap.__boxes = boxes;

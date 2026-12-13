@@ -591,12 +591,6 @@
   },
   {
    "from": "sym:tasks/cli.py::main",
-   "to": "sym:tasks/service.py::TaskService.list_tasks",
-   "kind": "calls",
-   "heuristic": true
-  },
-  {
-   "from": "sym:tasks/cli.py::main",
    "to": "sym:tasks/service.py::TaskService.add",
    "kind": "calls",
    "heuristic": true
@@ -609,14 +603,20 @@
   },
   {
    "from": "sym:tasks/cli.py::main",
+   "to": "sym:tasks/service.py::TaskService.list_tasks",
+   "kind": "calls",
+   "heuristic": true
+  },
+  {
+   "from": "sym:tasks/cli.py::main",
    "to": "sym:tasks/service.py::TaskService.remove",
    "kind": "calls",
    "heuristic": true
   },
   {
    "from": "sym:tasks/cli.py::main",
-   "to": "sym:tasks/cli.py::build_parser",
-   "kind": "calls",
+   "to": "sym:tasks/storage.py::JsonStore",
+   "kind": "uses",
    "heuristic": false
   },
   {
@@ -633,8 +633,8 @@
   },
   {
    "from": "sym:tasks/cli.py::main",
-   "to": "sym:tasks/storage.py::JsonStore",
-   "kind": "uses",
+   "to": "sym:tasks/cli.py::build_parser",
+   "kind": "calls",
    "heuristic": false
   },
   {
@@ -813,13 +813,13 @@
   },
   {
    "from": "sym:tests/test_service.py::TaskServiceTest.test_complete_and_filter_pending",
-   "to": "sym:tasks/service.py::TaskService.complete",
+   "to": "sym:tasks/service.py::TaskService.add",
    "kind": "calls",
    "heuristic": true
   },
   {
    "from": "sym:tests/test_service.py::TaskServiceTest.test_complete_and_filter_pending",
-   "to": "sym:tasks/service.py::TaskService.add",
+   "to": "sym:tasks/service.py::TaskService.complete",
    "kind": "calls",
    "heuristic": true
   },
@@ -843,18 +843,12 @@
   },
   {
    "from": "sym:tests/test_service.py::TaskServiceTest.setUp",
-   "to": "sym:tasks/service.py::TaskService",
+   "to": "sym:tasks/storage.py::JsonStore",
    "kind": "uses",
    "heuristic": false
   },
   {
    "from": "sym:tests/test_service.py::TaskServiceTest.setUp",
-   "to": "sym:tasks/storage.py::JsonStore",
-   "kind": "uses",
-   "heuristic": false
-  },
-  {
-   "from": "sym:tests/test_service.py::TaskServiceTest.test_tasks_survive_a_restart",
    "to": "sym:tasks/service.py::TaskService",
    "kind": "uses",
    "heuristic": false
@@ -862,6 +856,12 @@
   {
    "from": "sym:tests/test_service.py::TaskServiceTest.test_tasks_survive_a_restart",
    "to": "sym:tasks/storage.py::JsonStore",
+   "kind": "uses",
+   "heuristic": false
+  },
+  {
+   "from": "sym:tests/test_service.py::TaskServiceTest.test_tasks_survive_a_restart",
+   "to": "sym:tasks/service.py::TaskService",
    "kind": "uses",
    "heuristic": false
   },

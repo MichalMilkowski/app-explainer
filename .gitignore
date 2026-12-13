@@ -10,3 +10,6 @@ __pycache__/
 
 # Example app runtime data
 .tasks.json
+
+# Eval run output (skill-creator)
+*-workspace/

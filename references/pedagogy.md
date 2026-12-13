@@ -4,7 +4,7 @@
 
 1. **One idea per step.** If the message needs "and also", split the step.
 2. **Main message: at most 3 short sentences**, in plain language, saying what happens and the effect. Code-level details go in `details.how_it_works`.
-3. **Small code changes**: one logical unit, about 15 lines at most. A new function with a long body becomes a signature step plus a body step, or a simple version now and an extension later.
+3. **Small code changes**: one logical unit, at most about 20 added lines (the linter warns above 20). A new function with a long body becomes a signature step plus a body step, or a simple version now and an extension later.
 4. **Grow, don't reveal.** Start each file with its simplest working version. Add features when the story needs them. Save robustness (validation, error handling, configuration, performance, safety) for the second pass. Final behaviour only has to be reached at the end.
 5. **Dependency order.** Build files that depend on nothing first (data types, config), then the parts that use them, and the entry point last. A step must never use something not yet built, except deliberately, with a `note`.
 6. **Run early, run often.** Put the first checkpoint right after the walking skeleton, then one after each chapter that changes behaviour.
