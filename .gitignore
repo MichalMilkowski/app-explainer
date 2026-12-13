@@ -1,0 +1,12 @@
+# Private working notes (not published)
+PLAN.md
+NOTES.md
+BACKLOG.md
+*.local.md
+
+# Python
+__pycache__/
+*.pyc
+
+# Example app runtime data
+.tasks.json

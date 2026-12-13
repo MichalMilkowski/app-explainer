@@ -1,0 +1,293 @@
+[
+  {
+    "id": "s015", "chapter": 3, "type": "create", "file": "tasks/models.py", "section": "models.py",
+    "title": "Define a Task",
+    "message": "Create models.py and describe what a task is: a number, a title, and whether it is done. The `@dataclass` line writes the boring parts of the class for us.",
+    "ops": [{"op": "create", "text": [
+      "\"\"\"The Task data type and how it is turned into JSON and back.\"\"\"",
+      "",
+      "from dataclasses import dataclass",
+      "",
+      "",
+      "@dataclass",
+      "class Task:",
+      "    id: int",
+      "    title: str",
+      "    done: bool = False"
+    ]}],
+    "decision": true,
+    "details": {
+      "why": {"text": "We start with the data because every other part uses it, and it depends on nothing.", "source": "code"},
+      "goal": "A single, shared definition of a task.",
+      "how_it_works": "Each line inside the class is a field with a type. `done: bool = False` means new tasks start as not done unless you say otherwise. Task(id=1, title=\"Buy milk\") now creates a task.",
+      "alternatives": [
+        {"option": "A plain dictionary {\"id\": 1, \"title\": ...}", "why_not": "No fixed shape: a typo like task[\"titel\"] only fails when that line runs, and editors cannot autocomplete the fields.", "source": "inferred"},
+        {"option": "A regular class with __init__", "why_not": "Works the same, but you write the constructor, comparison and printing code by hand. @dataclass generates them.", "source": "inferred"},
+        {"option": "namedtuple", "why_not": "Cannot be changed after creation, and we need to set done = True later.", "source": "inferred"}
+      ],
+      "concepts": [
+        {"term": "Class", "explain": "A blueprint for objects. Task is the blueprint; each actual to-do item is an object (instance) made from it."},
+        {"term": "Type hint", "explain": "The `: int` or `: str` after a name. It documents what kind of value is expected; Python does not enforce it, but editors and tools use it."},
+        {"term": "@dataclass", "explain": "A decorator that reads the fields of a class and automatically writes the __init__, __repr__ and __eq__ methods."},
+        {"term": "Decorator", "explain": "A line starting with @ placed above a function or class. It wraps or changes the thing below it."}
+      ],
+      "used_later": [{"step": "s027", "note": "we add a creation time"}, {"step": "s028", "note": "and a JSON format"}]
+    }
+  },
+  {
+    "id": "s016", "chapter": 3, "type": "create", "file": "tasks/storage.py", "section": "storage.py",
+    "title": "Start the storage class",
+    "message": "Create storage.py with a JsonStore class. For now it only remembers which file to use.",
+    "ops": [{"op": "create", "text": [
+      "\"\"\"Reads and writes the task list as a JSON file.\"\"\"",
+      "",
+      "import json",
+      "from pathlib import Path",
+      "",
+      "from .models import Task",
+      "",
+      "",
+      "class JsonStore:",
+      "    def __init__(self, path: Path):",
+      "        self.path = Path(path)"
+    ]}],
+    "decision": true,
+    "details": {
+      "why": {"text": "Storage is the next layer up: it needs Task, and the service will need it.", "source": "code"},
+      "goal": "One object that knows where the data file is.",
+      "how_it_works": "`__init__` runs when you create a JsonStore. It stores the path on the object as self.path, so load and save can use it later. `from .models import Task` imports Task from the file next to this one (the dot means \"this package\").",
+      "alternatives": [
+        {"option": "SQLite", "why_not": "A real database is safer with many users or lots of data, but we have one user and a short list.", "source": "inferred"},
+        {"option": "pickle", "why_not": "Python's own binary format: not readable by humans, and loading a pickle file from someone else can run arbitrary code.", "source": "inferred"},
+        {"option": "CSV", "why_not": "Fine for tables, but every value becomes text, so we would convert numbers and true/false by hand.", "source": "inferred"}
+      ],
+      "concepts": [
+        {"term": "import", "explain": "Makes code from another module available in this file. `import json` loads the standard JSON module."},
+        {"term": "pathlib.Path", "explain": "An object representing a file path. It works on Windows and Unix alike and has handy methods such as .exists() and .open()."},
+        {"term": "self", "explain": "Inside a method, self is the object the method was called on. self.path is \"this store's path\"."}
+      ]
+    }
+  },
+  {
+    "id": "s017", "chapter": 3, "type": "edit", "file": "tasks/storage.py", "section": "storage.py",
+    "title": "Load tasks from the file",
+    "message": "Add load(). If the file does not exist yet we return an empty list; otherwise we read the JSON and turn each item into a Task.",
+    "ops": [{"op": "append", "text": [
+      "",
+      "    def load(self) -> list[Task]:",
+      "        if not self.path.exists():",
+      "            return []",
+      "        with self.path.open() as f:",
+      "            return [Task(**item) for item in json.load(f)]"
+    ]}],
+    "details": {
+      "why": {"text": "On the very first run there is no file yet; without the check the app would crash before you add anything.", "source": "inferred"},
+      "goal": "Get the saved tasks back as Task objects.",
+      "how_it_works": "json.load reads the file into a list of dictionaries. Task(**item) unpacks each dictionary into keyword arguments: Task(id=1, title=\"Buy milk\", done=False).",
+      "concepts": [
+        {"term": "JSON", "explain": "JavaScript Object Notation: a text format for lists [ ] and key/value objects { }. Almost every language can read it."},
+        {"term": "with ... as f", "explain": "A context manager: opens the file and guarantees it is closed again, even if an error happens."},
+        {"term": "List comprehension", "explain": "[expression for item in collection] builds a new list in one line."},
+        {"term": "** unpacking", "explain": "f(**d) passes each key of dictionary d as a named argument."}
+      ],
+      "used_later": [{"step": "s030", "note": "replaced by Task.from_dict"}]
+    }
+  },
+  {
+    "id": "s018", "chapter": 3, "type": "edit", "file": "tasks/storage.py", "section": "storage.py",
+    "title": "Save tasks to the file",
+    "message": "Add save(): open the file for writing and dump every task as JSON. This simple version will be improved twice later.",
+    "ops": [{"op": "append", "text": [
+      "",
+      "    def save(self, tasks: list[Task]) -> None:",
+      "        with self.path.open(\"w\") as f:",
+      "            json.dump([t.__dict__ for t in tasks], f)"
+    ]}],
+    "details": {
+      "why": {"text": "Saving the whole list every time is the simplest correct approach for a small list.", "source": "inferred"},
+      "goal": "Make changes permanent.",
+      "how_it_works": "\"w\" opens the file for writing (replacing old content). t.__dict__ is the object's fields as a dictionary, which json can write.",
+      "alternatives": [
+        {"option": "Append only the new task", "why_not": "JSON files cannot be extended line by line, and finishing or removing tasks changes existing entries anyway.", "source": "inferred"}
+      ],
+      "concepts": [{"term": "-> None", "explain": "A return type hint saying the function returns nothing useful."}],
+      "used_later": [{"step": "s030", "note": "use to_dict instead of __dict__"}, {"step": "s058", "note": "make saving crash-safe"}]
+    }
+  },
+  {
+    "id": "s019", "chapter": 3, "type": "create", "file": "tasks/service.py", "section": "service.py",
+    "title": "Start the service",
+    "message": "Create service.py with a TaskService. It receives a store when it is created and keeps it for later.",
+    "ops": [{"op": "create", "text": [
+      "\"\"\"The rules of the app: adding, finishing, listing and removing tasks.\"\"\"",
+      "",
+      "from .models import Task",
+      "from .storage import JsonStore",
+      "",
+      "",
+      "class TaskService:",
+      "    def __init__(self, store: JsonStore):",
+      "        self.store = store"
+    ]}],
+    "decision": true,
+    "details": {
+      "why": {"text": "The service is given its store instead of creating one itself, so tests can hand it a store that writes to a temporary file.", "source": "code"},
+      "goal": "A home for the rules, independent of the terminal.",
+      "alternatives": [
+        {"option": "Create the JsonStore inside TaskService", "why_not": "Then every TaskService would use the real file, and tests would overwrite your actual to-do list.", "source": "inferred"}
+      ],
+      "concepts": [{"term": "Dependency injection", "explain": "Passing an object the code needs (here: the store) in from outside, instead of creating it inside. It makes swapping and testing easy."}],
+      "used_later": [{"step": "s046", "note": "tests pass in a temporary store"}]
+    }
+  },
+  {
+    "id": "s020", "chapter": 3, "type": "edit", "file": "tasks/service.py", "section": "service.py",
+    "title": "Rule 1: adding a task",
+    "message": "Add add(): load the list, create a Task with the next number, append it, save, and return it.",
+    "ops": [{"op": "append", "text": [
+      "",
+      "    def add(self, title: str) -> Task:",
+      "        tasks = self.store.load()",
+      "        task = Task(id=len(tasks) + 1, title=title)",
+      "        tasks.append(task)",
+      "        self.store.save(tasks)",
+      "        return task"
+    ]}],
+    "details": {
+      "why": {"text": "Returning the new task lets the caller show its number to the user.", "source": "code"},
+      "goal": "The first real feature.",
+      "how_it_works": "len(tasks) + 1 gives 1 for the first task, 2 for the second. (This has a hidden bug that appears once we can delete tasks: we fix it in step 32.)",
+      "used_later": [{"step": "s032", "note": "fixing the id bug"}, {"step": "s052", "note": "rejecting empty titles"}]
+    }
+  },
+  {
+    "id": "s021", "chapter": 3, "type": "edit", "file": "tasks/service.py", "section": "service.py",
+    "title": "Rule 2: listing tasks",
+    "message": "Add list_tasks(), which for now just returns everything in storage.",
+    "ops": [{"op": "append", "text": [
+      "",
+      "    def list_tasks(self) -> list[Task]:",
+      "        return self.store.load()"
+    ]}],
+    "decision": true,
+    "details": {
+      "why": {"text": "The CLI should only ever talk to the service, never to storage directly, even when the service adds nothing yet.", "source": "inferred"},
+      "goal": "Let the CLI read tasks through the rules layer.",
+      "alternatives": [
+        {"option": "Name the method list", "why_not": "Inside the class body, a method called list hides Python's built-in list, and the type hint list[Task] on later methods then fails with \"'function' object is not subscriptable\". This exact error happened while this demo was being written.", "source": "conversation"}
+      ],
+      "used_later": [{"step": "s033", "note": "adding a filter for unfinished tasks"}]
+    }
+  },
+  {
+    "id": "s022", "chapter": 3, "type": "create", "file": "tasks/cli.py", "section": "cli.py",
+    "title": "Teach the CLI two commands",
+    "message": "Create cli.py and describe the commands the app understands: `add TITLE` and `list`. argparse turns these rules into a parser that reads what you type.",
+    "ops": [{"op": "create", "text": [
+      "\"\"\"The command line: turns what you type into calls to TaskService.\"\"\"",
+      "",
+      "import argparse",
+      "from pathlib import Path",
+      "",
+      "from .service import TaskService",
+      "from .storage import JsonStore",
+      "",
+      "",
+      "def build_parser() -> argparse.ArgumentParser:",
+      "    parser = argparse.ArgumentParser(prog=\"tasks\", description=\"A tiny to-do list.\")",
+      "    sub = parser.add_subparsers(dest=\"command\", required=True)",
+      "",
+      "    add = sub.add_parser(\"add\", help=\"add a task\")",
+      "    add.add_argument(\"title\")",
+      "",
+      "    ls = sub.add_parser(\"list\", help=\"show tasks\")",
+      "    return parser"
+    ]}],
+    "decision": true,
+    "details": {
+      "why": {"text": "argparse also gives us `--help` and clear error messages for free.", "source": "inferred"},
+      "goal": "Turn typed words into a structured request.",
+      "how_it_works": "Each sub.add_parser(...) defines a subcommand. dest=\"command\" stores which one you used, and add.add_argument(\"title\") says `add` needs one more word. `ls` is not used yet: we add an option to it in step 38.",
+      "alternatives": [
+        {"option": "Read sys.argv by hand", "why_not": "You would write your own checks, error messages and help text.", "source": "inferred"},
+        {"option": "click / typer", "why_not": "Neater code with decorators, but they are extra packages to install (see step 7).", "source": "inferred"}
+      ],
+      "concepts": [
+        {"term": "Subcommand", "explain": "A command inside a command, like `git commit` or `tasks add`. Each has its own arguments."},
+        {"term": "Parser", "explain": "Code that reads text and turns it into structured data. Here: words you typed into an object with .command and .title."}
+      ],
+      "used_later": [{"step": "s038"}, {"step": "s039"}]
+    }
+  },
+  {
+    "id": "s023", "chapter": 3, "type": "edit", "file": "tasks/cli.py", "section": "cli.py",
+    "title": "Connect the CLI to the service",
+    "message": "Add main(): parse the arguments, create the store and service, then do what was asked and print the result.",
+    "ops": [{"op": "append", "text": [
+      "",
+      "",
+      "def main(argv: list[str] | None = None) -> int:",
+      "    args = build_parser().parse_args(argv)",
+      "    service = TaskService(JsonStore(Path(\".tasks.json\")))",
+      "    if args.command == \"add\":",
+      "        task = service.add(args.title)",
+      "        print(f\"Added #{task.id}: {task.title}\")",
+      "    elif args.command == \"list\":",
+      "        for task in service.list_tasks():",
+      "            print(f\"{task.id}. {task.title}\")",
+      "    return 0"
+    ]}],
+    "details": {
+      "why": {"text": "main is the one place where all the parts are created and wired together; every other file just receives what it needs.", "source": "code"},
+      "goal": "The first end-to-end path: typed command → service → file → printed answer.",
+      "how_it_works": "argv=None makes argparse read the real command line; tests can pass a list instead. Returning 0 is the convention for \"success\". For now the data file is .tasks.json in the current folder.",
+      "concepts": [
+        {"term": "f-string", "explain": "f\"Added #{task.id}\" puts the value of task.id into the text."},
+        {"term": "Exit code", "explain": "A number a program hands back to the terminal when it ends: 0 means success, anything else means an error."}
+      ],
+      "used_later": [{"step": "s042", "note": "wrapped in error handling"}, {"step": "s057", "note": "the file location becomes configurable"}]
+    }
+  },
+  {
+    "id": "s024", "chapter": 3, "type": "create", "file": "tasks/__main__.py", "section": "__main__.py",
+    "title": "Make the package runnable",
+    "message": "Create __main__.py. Python runs this file when you type `python -m tasks`.",
+    "ops": [{"op": "create", "text": [
+      "\"\"\"Lets you run the app with `python -m tasks`.\"\"\"",
+      "",
+      "import sys",
+      "",
+      "from .cli import main",
+      "",
+      "sys.exit(main())"
+    ]}],
+    "details": {
+      "why": {"text": "It gives us a way to run the app before it is installed as a command.", "source": "inferred"},
+      "goal": "A way to start the app.",
+      "how_it_works": "sys.exit(main()) runs main and passes its return value to the terminal as the exit code.",
+      "concepts": [{"term": "python -m", "explain": "Runs a module or package by its import name instead of its file path. For a package it runs the package's __main__.py."}],
+      "used_later": [{"step": "s059", "note": "installing a real `tasks` command"}]
+    }
+  },
+  {
+    "id": "s025", "chapter": 3, "type": "edit", "file": ".gitignore",
+    "title": "Ignore the data file",
+    "message": "The app now writes .tasks.json into the current folder. Add it to .gitignore so your personal tasks never end up in git.",
+    "ops": [{"op": "append", "text": [".tasks.json"]}],
+    "details": {
+      "why": {"text": "Data you create while trying the app is not part of the source code.", "source": "inferred"},
+      "goal": "Keep personal data out of the repository."
+    }
+  },
+  {
+    "id": "s026", "chapter": 3, "type": "run",
+    "title": "Run it for the first time",
+    "message": "The skeleton works from end to end: add two tasks and list them.",
+    "checkpoint": {"cmd": "python3 -m tasks add \"Buy milk\"\npython3 -m tasks add \"Walk dog\"\npython3 -m tasks list", "expect": ["Added #1: Buy milk", "2. Walk dog"]},
+    "details": {
+      "why": {"text": "Running early catches wiring mistakes while there is little code to search through.", "source": "inferred"},
+      "goal": "Prove the four parts talk to each other.",
+      "concepts": [{"term": "Walking skeleton", "explain": "The thinnest version of an app that works end to end. You then flesh out each part, knowing the whole still runs."}]
+    }
+  }
+]

@@ -1,0 +1,43 @@
+{
+ "ok": true,
+ "steps": 63,
+ "files_built": 11,
+ "final_matches_repo": true,
+ "checkpoints": {
+  "s026": {
+   "cmd": "python3 -m tasks add \"Buy milk\"\npython3 -m tasks add \"Walk dog\"\npython3 -m tasks list",
+   "ok": true,
+   "exit": 0,
+   "output": "Added #1: Buy milk\nAdded #2: Walk dog\n1. Buy milk\n2. Walk dog",
+   "missing": [],
+   "dir": null
+  },
+  "s043": {
+   "cmd": "python3 -m tasks add \"Buy milk\"\npython3 -m tasks add \"Walk dog\"\npython3 -m tasks done 1\npython3 -m tasks list\npython3 -m tasks rm 7",
+   "ok": true,
+   "exit": 1,
+   "output": "Added #1: Buy milk\nAdded #2: Walk dog\nFinished #1: Buy milk\n[x] 1. Buy milk\n[ ] 2. Walk dog\nNo task with id 7",
+   "missing": [],
+   "dir": null
+  },
+  "s051": {
+   "cmd": "python3 -m unittest -v",
+   "ok": true,
+   "exit": 0,
+   "output": "test_add_gives_increasing_ids (tests.test_service.TaskServiceTest.test_add_gives_increasing_ids) ... ok\ntest_complete_and_filter_pending (tests.test_service.TaskServiceTest.test_complete_and_filter_pending) ... ok\ntest_tasks_survive_a_restart (tests.test_service.TaskServiceTest.test_tasks_survive_a_restart) ... ok\ntest_unknown_id_raises (tests.test_service.TaskServiceTest.test_unknown_id_raises) ... ok\n\n----------------------------------------------------------------------\nRan 4 tests in 0.008s\n\nOK",
+   "missing": [],
+   "dir": null
+  },
+  "s061": {
+   "cmd": "TASKS_FILE=./my-tasks.json python3 -m tasks add \"  \"\nTASKS_FILE=./my-tasks.json python3 -m tasks add \"Read a book\"\ncat my-tasks.json\npython3 -m unittest",
+   "ok": true,
+   "exit": 0,
+   "output": "Added #1: Read a book\n[\n  {\n    \"id\": 1,\n    \"title\": \"Read a book\",\n    \"done\": false,\n    \"created\": \"2026-12-11T17:08:00\"\n  }\n]Error: title must not be empty\n.....\n----------------------------------------------------------------------\nRan 5 tests in 0.008s\n\nOK",
+   "missing": [],
+   "dir": null
+  }
+ },
+ "checkpoints_ran": true,
+ "errors": [],
+ "warnings": []
+}

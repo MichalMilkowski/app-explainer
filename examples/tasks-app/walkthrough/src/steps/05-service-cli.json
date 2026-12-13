@@ -1,0 +1,243 @@
+[
+  {
+    "id": "s032", "chapter": 6, "type": "edit", "file": "tasks/service.py", "section": "service.py",
+    "title": "Fix the id bug before it bites",
+    "message": "Give a new task the highest existing number plus one, instead of the list length plus one.",
+    "ops": [{"op": "replace", "find": "        task = Task(id=len(tasks) + 1, title=title)\n", "text": [
+      "        next_id = max((t.id for t in tasks), default=0) + 1",
+      "        task = Task(id=next_id, title=title)"
+    ]}],
+    "decision": true,
+    "details": {
+      "why": {"text": "With tasks 1, 2, 3, deleting task 1 leaves two tasks, so len + 1 = 3 would give a second task number 3. Using the maximum never repeats a number.", "source": "inferred"},
+      "goal": "Task numbers are unique forever.",
+      "how_it_works": "default=0 handles the empty list, where max() would otherwise raise an error.",
+      "alternatives": [
+        {"option": "Store a counter in the file", "why_not": "Also correct, but changes the file format for no benefit at this size.", "source": "inferred"},
+        {"option": "Random ids (UUIDs)", "why_not": "Always unique, but nobody wants to type `tasks done 3f2a9c1e`.", "source": "inferred"}
+      ],
+      "concepts": [{"term": "Generator expression", "explain": "(t.id for t in tasks) produces values one by one without building a list; max() consumes them."}],
+      "used_later": [{"step": "s037", "note": "removing tasks is what would have triggered the bug"}]
+    }
+  },
+  {
+    "id": "s033", "chapter": 6, "type": "edit", "file": "tasks/service.py", "section": "service.py",
+    "title": "Filter out finished tasks",
+    "message": "Let list_tasks() optionally return only tasks that are not done yet.",
+    "ops": [{"op": "replace", "find": "    def list_tasks(self) -> list[Task]:\n        return self.store.load()\n", "text": [
+      "    def list_tasks(self, pending_only: bool = False) -> list[Task]:",
+      "        tasks = self.store.load()",
+      "        if pending_only:",
+      "            tasks = [t for t in tasks if not t.done]",
+      "        return tasks"
+    ]}],
+    "details": {
+      "why": {"text": "Filtering is a rule about tasks, so it lives in the service, not in the CLI's printing code.", "source": "inferred"},
+      "goal": "Support `tasks list --pending`.",
+      "concepts": [{"term": "Default argument", "explain": "pending_only: bool = False means callers may leave it out; then it is False."}],
+      "used_later": [{"step": "s038"}]
+    }
+  },
+  {
+    "id": "s034", "chapter": 6, "type": "edit", "file": "tasks/service.py", "section": "service.py",
+    "title": "A named error for missing tasks",
+    "message": "Define TaskNotFound, our own kind of error for \"there is no task with that number\".",
+    "ops": [{"op": "insert_after", "anchor": "from .storage import JsonStore\n", "text": [
+      "",
+      "",
+      "class TaskNotFound(Exception):",
+      "    pass"
+    ]}],
+    "decision": true,
+    "details": {
+      "why": {"text": "The CLI can catch exactly this error and print a friendly message, while real bugs still show up as crashes.", "source": "inferred"},
+      "goal": "Make \"no such task\" a clear, catchable situation.",
+      "alternatives": [
+        {"option": "Return None", "why_not": "Every caller must remember to check for None; forgetting leads to confusing errors far from the cause.", "source": "inferred"},
+        {"option": "Raise a built-in KeyError", "why_not": "It would also catch unrelated KeyErrors from bugs, hiding them.", "source": "inferred"}
+      ],
+      "concepts": [
+        {"term": "Exception", "explain": "An error object that stops the normal flow until some code catches it with try/except."},
+        {"term": "pass", "explain": "A statement that does nothing. Used where Python needs a body but we have nothing to add."}
+      ],
+      "used_later": [{"step": "s042", "note": "the CLI catches it"}, {"step": "s050", "note": "a test checks it"}]
+    }
+  },
+  {
+    "id": "s035", "chapter": 6, "type": "edit", "file": "tasks/service.py", "section": "service.py",
+    "title": "A helper to find a task by number",
+    "message": "Add _find(), which returns the task with the given number or raises TaskNotFound. Both upcoming features need it.",
+    "ops": [{"op": "append", "text": [
+      "",
+      "    @staticmethod",
+      "    def _find(tasks: list[Task], task_id: int) -> Task:",
+      "        for task in tasks:",
+      "            if task.id == task_id:",
+      "                return task",
+      "        raise TaskNotFound(task_id)"
+    ]}],
+    "details": {
+      "why": {"text": "Writing the search once avoids two copies that could drift apart.", "source": "inferred"},
+      "goal": "One place that turns a number into a task.",
+      "concepts": [
+        {"term": "@staticmethod", "explain": "A method that needs neither self nor the class: a plain function kept inside the class because it belongs there."},
+        {"term": "Leading underscore", "explain": "_find is a naming convention for \"internal: not meant to be called from outside this class\"."}
+      ],
+      "used_later": [{"step": "s036"}, {"step": "s037"}]
+    }
+  },
+  {
+    "id": "s036", "chapter": 6, "type": "edit", "file": "tasks/service.py", "section": "service.py",
+    "title": "Rule 3: finishing a task",
+    "message": "Add complete(): find the task, mark it done, save.",
+    "ops": [{"op": "insert_before", "anchor": "    @staticmethod\n", "text": [
+      "    def complete(self, task_id: int) -> Task:",
+      "        tasks = self.store.load()",
+      "        task = self._find(tasks, task_id)",
+      "        task.done = True",
+      "        self.store.save(tasks)",
+      "        return task",
+      ""
+    ]}],
+    "details": {
+      "why": {"text": "We change the task inside the loaded list and save that same list, so the change lands in the file.", "source": "code"},
+      "goal": "Support `tasks done 3`.",
+      "used_later": [{"step": "s039"}]
+    }
+  },
+  {
+    "id": "s037", "chapter": 6, "type": "edit", "file": "tasks/service.py", "section": "service.py",
+    "title": "Rule 4: removing a task",
+    "message": "Add remove(): find the task, take it out of the list, save.",
+    "ops": [{"op": "insert_before", "anchor": "    @staticmethod\n", "text": [
+      "    def remove(self, task_id: int) -> Task:",
+      "        tasks = self.store.load()",
+      "        task = self._find(tasks, task_id)",
+      "        tasks.remove(task)",
+      "        self.store.save(tasks)",
+      "        return task",
+      ""
+    ]}],
+    "details": {
+      "why": {"text": "Returning the removed task lets the CLI say which one was deleted.", "source": "code"},
+      "goal": "Support `tasks rm 3`.",
+      "used_later": [{"step": "s039"}]
+    }
+  },
+  {
+    "id": "s038", "chapter": 7, "type": "edit", "file": "tasks/cli.py", "section": "cli.py",
+    "title": "A --pending option for list",
+    "message": "Give the list command an optional flag, --pending, that hides finished tasks.",
+    "ops": [{"op": "insert_after", "anchor": "    ls = sub.add_parser(\"list\", help=\"show tasks\")\n", "text": [
+      "    ls.add_argument(\"--pending\", action=\"store_true\", help=\"hide finished tasks\")"
+    ]}],
+    "details": {
+      "why": {"text": "Options that start with -- are optional; positional words like the title are required.", "source": "inferred"},
+      "goal": "Expose the filter from step 33.",
+      "concepts": [{"term": "store_true", "explain": "Makes a flag that is False unless you type it, then True. It takes no value."}]
+    }
+  },
+  {
+    "id": "s039", "chapter": 7, "type": "edit", "file": "tasks/cli.py", "section": "cli.py",
+    "title": "Commands for done and rm",
+    "message": "Add the `done` and `rm` subcommands. Each takes a task number.",
+    "ops": [{"op": "insert_after", "anchor": "    ls.add_argument(\"--pending\", action=\"store_true\", help=\"hide finished tasks\")\n", "text": [
+      "",
+      "    done = sub.add_parser(\"done\", help=\"mark a task as finished\")",
+      "    done.add_argument(\"id\", type=int)",
+      "",
+      "    rm = sub.add_parser(\"rm\", help=\"delete a task\")",
+      "    rm.add_argument(\"id\", type=int)"
+    ]}],
+    "details": {
+      "why": {"text": "type=int makes argparse reject `tasks done abc` with a clear message before our code runs.", "source": "inferred"},
+      "goal": "Every service rule now has a command.",
+      "concepts": [{"term": "type=int", "explain": "Tells argparse to convert the typed text to a whole number, or stop with an error if it isn't one."}]
+    }
+  },
+  {
+    "id": "s040", "chapter": 7, "type": "edit", "file": "tasks/cli.py", "section": "cli.py",
+    "title": "Show which tasks are done",
+    "message": "Print a checkbox in front of each task, [x] or [ ], and pass the --pending flag to the service.",
+    "ops": [{"op": "replace", "find": "        for task in service.list_tasks():\n            print(f\"{task.id}. {task.title}\")\n", "text": [
+      "        for task in service.list_tasks(pending_only=args.pending):",
+      "            mark = \"x\" if task.done else \" \"",
+      "            print(f\"[{mark}] {task.id}. {task.title}\")"
+    ]}],
+    "details": {
+      "why": {"text": "The list is only useful if you can see at a glance what is left to do.", "source": "inferred"},
+      "goal": "Readable list output.",
+      "concepts": [{"term": "Conditional expression", "explain": "\"x\" if task.done else \" \" picks one of two values in a single line."}]
+    }
+  },
+  {
+    "id": "s041", "chapter": 7, "type": "edit", "file": "tasks/cli.py", "section": "cli.py",
+    "title": "Run done and rm",
+    "message": "Handle the two new commands in main(), with a confirmation message for each.",
+    "ops": [{"op": "insert_after", "anchor": "            print(f\"[{mark}] {task.id}. {task.title}\")\n", "text": [
+      "    elif args.command == \"done\":",
+      "        task = service.complete(args.id)",
+      "        print(f\"Finished #{task.id}: {task.title}\")",
+      "    elif args.command == \"rm\":",
+      "        task = service.remove(args.id)",
+      "        print(f\"Removed #{task.id}: {task.title}\")"
+    ]}],
+    "details": {
+      "why": {"text": "Echoing the title confirms you finished or deleted the task you meant.", "source": "inferred"},
+      "goal": "All four commands work."
+    }
+  },
+  {
+    "id": "s042", "chapter": 7, "type": "edit", "file": "tasks/cli.py", "section": "cli.py",
+    "title": "Friendly errors instead of crashes",
+    "message": "Wrap the command handling in try/except. If the task number doesn't exist, print a short message and exit with code 1 instead of showing a crash. The block is only indented; the lines inside are unchanged.",
+    "allow_large": "the try block re-indents existing lines; nothing else changes",
+    "ops": [
+      {"op": "replace", "find": "import argparse\n", "text": ["import argparse", "import sys"]},
+      {"op": "replace", "find": "from .service import TaskService\n", "text": ["from .service import TaskNotFound, TaskService"]},
+      {"op": "replace", "find": "    if args.command == \"add\":\n        task = service.add(args.title)\n        print(f\"Added #{task.id}: {task.title}\")\n    elif args.command == \"list\":\n        for task in service.list_tasks(pending_only=args.pending):\n            mark = \"x\" if task.done else \" \"\n            print(f\"[{mark}] {task.id}. {task.title}\")\n    elif args.command == \"done\":\n        task = service.complete(args.id)\n        print(f\"Finished #{task.id}: {task.title}\")\n    elif args.command == \"rm\":\n        task = service.remove(args.id)\n        print(f\"Removed #{task.id}: {task.title}\")\n", "text": [
+        "    try:",
+        "        if args.command == \"add\":",
+        "            task = service.add(args.title)",
+        "            print(f\"Added #{task.id}: {task.title}\")",
+        "        elif args.command == \"list\":",
+        "            for task in service.list_tasks(pending_only=args.pending):",
+        "                mark = \"x\" if task.done else \" \"",
+        "                print(f\"[{mark}] {task.id}. {task.title}\")",
+        "        elif args.command == \"done\":",
+        "            task = service.complete(args.id)",
+        "            print(f\"Finished #{task.id}: {task.title}\")",
+        "        elif args.command == \"rm\":",
+        "            task = service.remove(args.id)",
+        "            print(f\"Removed #{task.id}: {task.title}\")",
+        "    except TaskNotFound as e:",
+        "        print(f\"No task with id {e.args[0]}\", file=sys.stderr)",
+        "        return 1"
+      ]}
+    ],
+    "decision": true,
+    "details": {
+      "why": {"text": "A Python traceback is scary and useless to someone who just mistyped a number.", "source": "inferred"},
+      "goal": "Expected problems produce a one-line message and a non-zero exit code.",
+      "alternatives": [
+        {"option": "Check the id exists before calling the service", "why_not": "Duplicates the service's rule in the CLI and costs an extra file read.", "source": "inferred"},
+        {"option": "Catch every Exception", "why_not": "Would hide real bugs behind a vague message.", "source": "inferred"}
+      ],
+      "concepts": [
+        {"term": "try / except", "explain": "Runs the try block; if an error of the named type is raised inside it, the except block runs instead of crashing."},
+        {"term": "stderr", "explain": "The terminal's error channel. Messages there are not mixed into normal output when it is saved or piped to another program."}
+      ],
+      "used_later": [{"step": "s054", "note": "a second except for invalid input"}]
+    }
+  },
+  {
+    "id": "s043", "chapter": 7, "type": "run",
+    "title": "Try every command",
+    "message": "Add two tasks, finish one, list them, and try to remove a task that doesn't exist. The last command fails politely with exit code 1.",
+    "checkpoint": {"cmd": "python3 -m tasks add \"Buy milk\"\npython3 -m tasks add \"Walk dog\"\npython3 -m tasks done 1\npython3 -m tasks list\npython3 -m tasks rm 7", "expect": ["Finished #1: Buy milk", "[x] 1. Buy milk", "[ ] 2. Walk dog", "No task with id 7"], "exit": 1},
+    "details": {
+      "goal": "See the whole command set working together.",
+      "why": {"text": "Trying the unhappy path (a wrong number) is as important as the happy one.", "source": "inferred"}
+    }
+  }
+]

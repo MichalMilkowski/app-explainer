@@ -1,0 +1,10 @@
+{
+  "title": "tasks: a to-do list app, built from scratch",
+  "app_root": "../..",
+  "audience": "beginner",
+  "include": [],
+  "exclude": [],
+  "not_built": [],
+  "checkpoints": {"isolate_home": true, "timeout": 60},
+  "output": "../index.html"
+}

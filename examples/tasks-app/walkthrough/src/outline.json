@@ -1,0 +1,12 @@
+[
+  {"n": 1, "title": "The big picture", "goal": "Know what the app does and which parts it has before writing any code."},
+  {"n": 2, "title": "Setting up the project", "goal": "An empty folder becomes a Python project under version control."},
+  {"n": 3, "title": "A walking skeleton", "goal": "The smallest version that runs from end to end: add and list tasks."},
+  {"n": 4, "title": "The Task model", "goal": "Give tasks a creation time and an explicit JSON format."},
+  {"n": 5, "title": "Storage", "goal": "Store tasks in a stable, readable format."},
+  {"n": 6, "title": "The service: the app's rules", "goal": "Finish, remove and filter tasks, and handle unknown ids."},
+  {"n": 7, "title": "The command line", "goal": "Expose every feature as a command with clear output and errors."},
+  {"n": 8, "title": "Tests", "goal": "Automatic checks that the rules keep working."},
+  {"n": 9, "title": "Second pass: hardening and configuration", "goal": "Validate input, make the storage location configurable, never corrupt the file, and install the app as a command."},
+  {"n": 10, "title": "Recap", "goal": "See the whole app at once and where to go next."}
+]

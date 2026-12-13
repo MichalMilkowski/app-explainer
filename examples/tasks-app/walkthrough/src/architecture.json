@@ -1,0 +1,63 @@
+{
+  "summary": {
+    "overview": "The app is built in layers. Each layer only uses the layers to its left, so you can read the diagram from left (foundations) to right (what you touch).",
+    "folders": "Two folders hold code: tasks/ is the app itself, tests/ checks it. The project root has only configuration and documentation.",
+    "files": "Four files form a chain: models.py ← storage.py ← service.py ← cli.py. __main__.py starts the chain, and the test file uses the service and storage directly, skipping the CLI.",
+    "symbols": "Inside the files: TaskService is the centre. The CLI's main() calls its four methods, and each method loads and saves through JsonStore, which converts with Task.to_dict / Task.from_dict."
+  },
+  "nodes": {
+    "dir:.": "The project root: configuration (pyproject.toml, .gitignore) and the README. No app code lives here.",
+    "dir:tasks": {"role": "the app", "explain": "The Python package with all the app's code. Each file is one layer: model, storage, rules, command line."},
+    "dir:tests": {"role": "automated checks", "explain": "Unit tests. They import the package like any other code would and check the rules in TaskService."},
+    "file:tasks/__init__.py": "Marks tasks/ as a package and records the version number.",
+    "file:tasks/__main__.py": {"role": "start button", "explain": "Runs when you type `python -m tasks`. It just calls cli.main() and passes the result on as the exit code."},
+    "file:tasks/cli.py": {"role": "talks to you", "explain": "The command line interface: defines the commands (add, list, done, rm), calls the service and prints results or friendly errors."},
+    "file:tasks/models.py": {"role": "the data", "explain": "Defines Task, the one data type the whole app passes around, plus its JSON format."},
+    "file:tasks/storage.py": {"role": "the memory", "explain": "The only file that touches the disk. Chooses the data file (home folder or $TASKS_FILE) and loads/saves the list safely."},
+    "file:tasks/service.py": {"role": "the rules", "explain": "The app's rules: numbering, validation, finishing and removing. Knows nothing about the terminal or file formats."},
+    "file:tests/__init__.py": "Empty file that makes tests/ a package, so `python -m unittest` finds the tests.",
+    "file:tests/test_service.py": "Five tests for TaskService, each with its own temporary data file.",
+    "file:pyproject.toml": "Project settings: name, version, required Python, and the `tasks` command that pip installs.",
+    "file:README.md": "How to use the app.",
+    "file:.gitignore": "Files git should not track: Python caches and the local data file.",
+    "sym:tasks/cli.py::build_parser": "Describes every command and option for argparse, and returns the parser. Kept separate from main() so it can be inspected or tested on its own.",
+    "sym:tasks/cli.py::main": "The app's entry point: parses the arguments, creates JsonStore and TaskService, runs the requested command, and turns expected errors into exit code 1.",
+    "sym:tasks/models.py::Task": "One to-do item: id, title, done, created. A dataclass, so Python writes its constructor for us.",
+    "sym:tasks/models.py::Task.to_dict": "Task → dictionary for JSON. Defines exactly what is saved.",
+    "sym:tasks/models.py::Task.from_dict": "Dictionary from JSON → Task. The reverse of to_dict.",
+    "sym:tasks/storage.py::default_path": "Where tasks are stored: $TASKS_FILE if set, otherwise ~/.tasks.json.",
+    "sym:tasks/storage.py::JsonStore": "Loads and saves the whole task list as one JSON file.",
+    "sym:tasks/storage.py::JsonStore.__init__": "Remembers the file path; uses default_path() when none is given.",
+    "sym:tasks/storage.py::JsonStore.load": "Reads the file into Task objects; returns an empty list if the file doesn't exist yet.",
+    "sym:tasks/storage.py::JsonStore.save": "Writes to a temporary file, then swaps it in, so a crash never leaves a half-written list.",
+    "sym:tasks/service.py::TaskNotFound": "Raised when a task number doesn't exist. The CLI catches it and prints a short message.",
+    "sym:tasks/service.py::TaskService": "The rules of the app. Receives its store from outside, which is what makes it easy to test.",
+    "sym:tasks/service.py::TaskService.__init__": "Keeps the store it was given.",
+    "sym:tasks/service.py::TaskService.add": "Validates the title, gives the task the next free number, saves it.",
+    "sym:tasks/service.py::TaskService.list_tasks": "Returns all tasks, or only unfinished ones.",
+    "sym:tasks/service.py::TaskService.complete": "Marks a task as done and saves.",
+    "sym:tasks/service.py::TaskService.remove": "Deletes a task and saves.",
+    "sym:tasks/service.py::TaskService._find": "Internal helper: finds a task by number or raises TaskNotFound.",
+    "sym:tests/test_service.py::TaskServiceTest": "The test case: a fresh service with a temporary file for every test.",
+    "sym:tests/test_service.py::TaskServiceTest.setUp": "Runs before each test: creates a temporary folder and a service that stores tasks there.",
+    "sym:tests/test_service.py::TaskServiceTest.tearDown": "Runs after each test: deletes the temporary folder."
+  },
+  "edges": {
+    "file:tasks/__main__.py -> file:tasks/cli.py": "Imports main so `python -m tasks` can start the app.",
+    "file:tasks/cli.py -> file:tasks/service.py": "The CLI turns commands into service calls and catches TaskNotFound.",
+    "file:tasks/cli.py -> file:tasks/storage.py": "main() creates the JsonStore and hands it to the service: the one place where the parts are wired together.",
+    "file:tasks/service.py -> file:tasks/storage.py": "Only for the JsonStore type hint: the service receives a store, it never creates one.",
+    "file:tasks/service.py -> file:tasks/models.py": "The service creates Task objects.",
+    "file:tasks/storage.py -> file:tasks/models.py": "Storage converts between JSON and Task objects.",
+    "file:tests/test_service.py -> file:tasks/service.py": "The tests exercise the rules directly, without the CLI.",
+    "file:tests/test_service.py -> file:tasks/storage.py": "Each test builds a JsonStore pointing to a temporary file.",
+    "sym:tasks/storage.py::JsonStore.save -> sym:tasks/models.py::Task.to_dict": "Every task is converted to a dictionary before being written.",
+    "sym:tasks/storage.py::JsonStore.load -> sym:tasks/models.py::Task.from_dict": "Every dictionary in the file becomes a Task again.",
+    "sym:tasks/service.py::TaskService.complete -> sym:tasks/service.py::TaskService._find": "Looks up the task, or raises TaskNotFound.",
+    "sym:tasks/service.py::TaskService.remove -> sym:tasks/service.py::TaskService._find": "Looks up the task, or raises TaskNotFound.",
+    "sym:tasks/storage.py::JsonStore.__init__ -> sym:tasks/storage.py::default_path": "Used when no path is passed, which is how the real app runs."
+  },
+  "remove_edges": [
+    {"from": "sym:tasks/cli.py::build_parser", "to": "sym:tasks/service.py::TaskService.add", "reason": "false match: `add` there is a local variable holding the add subcommand parser"}
+  ]
+}

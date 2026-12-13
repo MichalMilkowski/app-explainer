@@ -1,0 +1,93 @@
+[
+  {
+    "id": "s027", "chapter": 4, "type": "edit", "file": "tasks/models.py", "section": "models.py",
+    "title": "Remember when a task was created",
+    "message": "Add a `created` field holding the date and time the task was made. Each new Task fills it in automatically.",
+    "ops": [
+      {"op": "replace", "find": "from dataclasses import dataclass\n", "text": ["from dataclasses import dataclass, field", "from datetime import datetime"]},
+      {"op": "insert_after", "anchor": "    done: bool = False\n", "text": ["    created: str = field(default_factory=lambda: datetime.now().isoformat(timespec=\"seconds\"))"]}
+    ],
+    "decision": true,
+    "details": {
+      "why": {"text": "A creation time is useful for sorting or showing old tasks later, and it's cheap to record now.", "source": "inferred"},
+      "goal": "Every task knows when it was created.",
+      "how_it_works": "default_factory is a function called each time a Task is created; it returns the current time as text like 2026-12-11T15:30:00.",
+      "alternatives": [
+        {"option": "created: str = datetime.now().isoformat()", "why_not": "That runs only once, when the class is defined, so every task would get the same time.", "source": "inferred"},
+        {"option": "Store a datetime object", "why_not": "json cannot write datetime objects; we would have to convert in both directions anyway.", "source": "inferred"}
+      ],
+      "concepts": [
+        {"term": "lambda", "explain": "A tiny function written inline: lambda: x is a function with no arguments that returns x."},
+        {"term": "ISO 8601", "explain": "The standard date format YYYY-MM-DDTHH:MM:SS. It sorts correctly as plain text."}
+      ]
+    }
+  },
+  {
+    "id": "s028", "chapter": 4, "type": "edit", "file": "tasks/models.py", "section": "models.py",
+    "title": "Spell out the JSON format",
+    "message": "Add to_dict(), which says exactly which fields go into the file and under which names.",
+    "ops": [{"op": "append", "text": [
+      "",
+      "    def to_dict(self) -> dict:",
+      "        return {\"id\": self.id, \"title\": self.title, \"done\": self.done, \"created\": self.created}"
+    ]}],
+    "decision": true,
+    "details": {
+      "why": {"text": "The file format becomes a deliberate choice instead of a side effect of how the class looks inside.", "source": "inferred"},
+      "goal": "A stable, explicit file format.",
+      "alternatives": [
+        {"option": "Keep using t.__dict__", "why_not": "Any helper attribute added to Task later would leak into the file without anyone noticing.", "source": "inferred"},
+        {"option": "dataclasses.asdict(t)", "why_not": "Also works; to_dict makes the format visible in one line for beginners.", "source": "inferred"}
+      ],
+      "used_later": [{"step": "s030"}]
+    }
+  },
+  {
+    "id": "s029", "chapter": 4, "type": "edit", "file": "tasks/models.py", "section": "models.py",
+    "title": "And read it back",
+    "message": "Add from_dict(), the reverse of to_dict(). It is a class method, so you call it on the class itself: Task.from_dict(data).",
+    "ops": [{"op": "append", "text": [
+      "",
+      "    @classmethod",
+      "    def from_dict(cls, data: dict) -> \"Task\":",
+      "        return cls(**data)"
+    ]}],
+    "details": {
+      "why": {"text": "Keeping both directions next to each other in the model means changing the format happens in one file.", "source": "inferred"},
+      "goal": "Convert file data into Task objects in one named place.",
+      "how_it_works": "cls is the class (Task) itself. \"Task\" in quotes is a forward reference: the class is not finished being defined on that line yet.",
+      "concepts": [{"term": "@classmethod", "explain": "A method that receives the class instead of an object. Often used as an alternative constructor, like from_dict."}],
+      "used_later": [{"step": "s030"}]
+    }
+  },
+  {
+    "id": "s030", "chapter": 5, "type": "edit", "file": "tasks/storage.py", "section": "storage.py",
+    "title": "Use the explicit format",
+    "message": "Back in storage.py, use Task.from_dict and to_dict instead of the shortcuts from the skeleton.",
+    "ops": [
+      {"op": "replace", "find": "[Task(**item) for item in json.load(f)]", "text": "[Task.from_dict(item) for item in json.load(f)]"},
+      {"op": "replace", "find": "json.dump([t.__dict__ for t in tasks], f)", "text": "json.dump([t.to_dict() for t in tasks], f)"}
+    ],
+    "details": {
+      "why": {"text": "Storage should not need to know how Task looks inside; it asks the model to convert itself.", "source": "inferred"},
+      "goal": "Storage follows the format defined in the model."
+    }
+  },
+  {
+    "id": "s031", "chapter": 5, "type": "edit", "file": "tasks/storage.py", "section": "storage.py",
+    "title": "Readable and portable files",
+    "message": "Always use UTF-8 when reading and writing, and indent the JSON so the file is easy to read.",
+    "ops": [
+      {"op": "replace", "find": "with self.path.open() as f:", "text": "with self.path.open(encoding=\"utf-8\") as f:"},
+      {"op": "replace", "find": "        with self.path.open(\"w\") as f:\n            json.dump([t.to_dict() for t in tasks], f)\n", "text": [
+        "        with self.path.open(\"w\", encoding=\"utf-8\") as f:",
+        "            json.dump([t.to_dict() for t in tasks], f, indent=2)"
+      ]}
+    ],
+    "details": {
+      "why": {"text": "Without an explicit encoding, Windows may use a different default, and titles like \"Café ☕\" can break or come back garbled.", "source": "inferred"},
+      "goal": "The same file works on every computer and is readable by humans.",
+      "concepts": [{"term": "UTF-8", "explain": "The most common way to store text as bytes. It can represent every language and emoji."}]
+    }
+  }
+]

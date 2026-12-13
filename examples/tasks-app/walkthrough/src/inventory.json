@@ -1,0 +1,889 @@
+{
+ "root": ".",
+ "files": [
+  {
+   "path": ".gitignore",
+   "bytes": 31,
+   "binary": false,
+   "lang": "other",
+   "test": false,
+   "generated": false,
+   "manifest": false,
+   "lines": 3
+  },
+  {
+   "path": "README.md",
+   "bytes": 242,
+   "binary": false,
+   "lang": "markdown",
+   "test": false,
+   "generated": false,
+   "manifest": false,
+   "lines": 9
+  },
+  {
+   "path": "pyproject.toml",
+   "bytes": 161,
+   "binary": false,
+   "lang": "toml",
+   "test": false,
+   "generated": false,
+   "manifest": true,
+   "lines": 8
+  },
+  {
+   "path": "tasks/__init__.py",
+   "bytes": 61,
+   "binary": false,
+   "lang": "python",
+   "test": false,
+   "generated": false,
+   "manifest": false,
+   "lines": 3
+  },
+  {
+   "path": "tasks/__main__.py",
+   "bytes": 104,
+   "binary": false,
+   "lang": "python",
+   "test": false,
+   "generated": false,
+   "manifest": false,
+   "lines": 7
+  },
+  {
+   "path": "tasks/cli.py",
+   "bytes": 1775,
+   "binary": false,
+   "lang": "python",
+   "test": false,
+   "generated": false,
+   "manifest": false,
+   "lines": 51
+  },
+  {
+   "path": "tasks/models.py",
+   "bytes": 527,
+   "binary": false,
+   "lang": "python",
+   "test": false,
+   "generated": false,
+   "manifest": false,
+   "lines": 19
+  },
+  {
+   "path": "tasks/service.py",
+   "bytes": 1430,
+   "binary": false,
+   "lang": "python",
+   "test": false,
+   "generated": false,
+   "manifest": false,
+   "lines": 51
+  },
+  {
+   "path": "tasks/storage.py",
+   "bytes": 839,
+   "binary": false,
+   "lang": "python",
+   "test": false,
+   "generated": false,
+   "manifest": false,
+   "lines": 30
+  },
+  {
+   "path": "tests/__init__.py",
+   "bytes": 0,
+   "binary": false,
+   "lang": "python",
+   "test": true,
+   "generated": false,
+   "manifest": false,
+   "lines": 0
+  },
+  {
+   "path": "tests/test_service.py",
+   "bytes": 1323,
+   "binary": false,
+   "lang": "python",
+   "test": true,
+   "generated": false,
+   "manifest": false,
+   "lines": 39
+  }
+ ],
+ "skipped": [],
+ "nodes": [
+  {
+   "id": "dir:.",
+   "kind": "folder",
+   "name": "(project root)",
+   "path": ".",
+   "parent": null
+  },
+  {
+   "id": "dir:tasks",
+   "kind": "folder",
+   "name": "tasks",
+   "path": "tasks",
+   "parent": "dir:."
+  },
+  {
+   "id": "dir:tests",
+   "kind": "folder",
+   "name": "tests",
+   "path": "tests",
+   "parent": "dir:."
+  },
+  {
+   "id": "file:.gitignore",
+   "kind": "file",
+   "name": ".gitignore",
+   "path": ".gitignore",
+   "parent": "dir:.",
+   "lang": "other",
+   "test": false,
+   "lines": 3
+  },
+  {
+   "id": "file:README.md",
+   "kind": "file",
+   "name": "README.md",
+   "path": "README.md",
+   "parent": "dir:.",
+   "lang": "markdown",
+   "test": false,
+   "lines": 9
+  },
+  {
+   "id": "file:pyproject.toml",
+   "kind": "file",
+   "name": "pyproject.toml",
+   "path": "pyproject.toml",
+   "parent": "dir:.",
+   "lang": "toml",
+   "test": false,
+   "lines": 8
+  },
+  {
+   "id": "file:tasks/__init__.py",
+   "kind": "file",
+   "name": "__init__.py",
+   "path": "tasks/__init__.py",
+   "parent": "dir:tasks",
+   "lang": "python",
+   "test": false,
+   "lines": 3
+  },
+  {
+   "id": "file:tasks/__main__.py",
+   "kind": "file",
+   "name": "__main__.py",
+   "path": "tasks/__main__.py",
+   "parent": "dir:tasks",
+   "lang": "python",
+   "test": false,
+   "lines": 7
+  },
+  {
+   "id": "file:tasks/cli.py",
+   "kind": "file",
+   "name": "cli.py",
+   "path": "tasks/cli.py",
+   "parent": "dir:tasks",
+   "lang": "python",
+   "test": false,
+   "lines": 51
+  },
+  {
+   "id": "sym:tasks/cli.py::build_parser",
+   "kind": "function",
+   "name": "build_parser",
+   "qualname": "build_parser",
+   "path": "tasks/cli.py",
+   "parent": "file:tasks/cli.py",
+   "line": 10,
+   "signature": "def build_parser() -> argparse.ArgumentParser:",
+   "doc": "",
+   "test": false
+  },
+  {
+   "id": "sym:tasks/cli.py::main",
+   "kind": "function",
+   "name": "main",
+   "qualname": "main",
+   "path": "tasks/cli.py",
+   "parent": "file:tasks/cli.py",
+   "line": 28,
+   "signature": "def main(argv: list[str] | None = None) -> int:",
+   "doc": "",
+   "test": false
+  },
+  {
+   "id": "file:tasks/models.py",
+   "kind": "file",
+   "name": "models.py",
+   "path": "tasks/models.py",
+   "parent": "dir:tasks",
+   "lang": "python",
+   "test": false,
+   "lines": 19
+  },
+  {
+   "id": "sym:tasks/models.py::Task",
+   "kind": "class",
+   "name": "Task",
+   "qualname": "Task",
+   "path": "tasks/models.py",
+   "parent": "file:tasks/models.py",
+   "line": 8,
+   "signature": "class Task:",
+   "doc": "",
+   "test": false
+  },
+  {
+   "id": "sym:tasks/models.py::Task.to_dict",
+   "kind": "method",
+   "name": "to_dict",
+   "qualname": "Task.to_dict",
+   "path": "tasks/models.py",
+   "parent": "sym:tasks/models.py::Task",
+   "line": 14,
+   "signature": "def to_dict(self) -> dict:",
+   "doc": "",
+   "test": false
+  },
+  {
+   "id": "sym:tasks/models.py::Task.from_dict",
+   "kind": "method",
+   "name": "from_dict",
+   "qualname": "Task.from_dict",
+   "path": "tasks/models.py",
+   "parent": "sym:tasks/models.py::Task",
+   "line": 18,
+   "signature": "def from_dict(cls, data: dict) -> \"Task\":",
+   "doc": "",
+   "test": false
+  },
+  {
+   "id": "file:tasks/service.py",
+   "kind": "file",
+   "name": "service.py",
+   "path": "tasks/service.py",
+   "parent": "dir:tasks",
+   "lang": "python",
+   "test": false,
+   "lines": 51
+  },
+  {
+   "id": "sym:tasks/service.py::TaskNotFound",
+   "kind": "class",
+   "name": "TaskNotFound",
+   "qualname": "TaskNotFound",
+   "path": "tasks/service.py",
+   "parent": "file:tasks/service.py",
+   "line": 7,
+   "signature": "class TaskNotFound(Exception):",
+   "doc": "",
+   "test": false
+  },
+  {
+   "id": "sym:tasks/service.py::TaskService",
+   "kind": "class",
+   "name": "TaskService",
+   "qualname": "TaskService",
+   "path": "tasks/service.py",
+   "parent": "file:tasks/service.py",
+   "line": 11,
+   "signature": "class TaskService:",
+   "doc": "",
+   "test": false
+  },
+  {
+   "id": "sym:tasks/service.py::TaskService.__init__",
+   "kind": "method",
+   "name": "__init__",
+   "qualname": "TaskService.__init__",
+   "path": "tasks/service.py",
+   "parent": "sym:tasks/service.py::TaskService",
+   "line": 12,
+   "signature": "def __init__(self, store: JsonStore):",
+   "doc": "",
+   "test": false
+  },
+  {
+   "id": "sym:tasks/service.py::TaskService.add",
+   "kind": "method",
+   "name": "add",
+   "qualname": "TaskService.add",
+   "path": "tasks/service.py",
+   "parent": "sym:tasks/service.py::TaskService",
+   "line": 15,
+   "signature": "def add(self, title: str) -> Task:",
+   "doc": "",
+   "test": false
+  },
+  {
+   "id": "sym:tasks/service.py::TaskService.list_tasks",
+   "kind": "method",
+   "name": "list_tasks",
+   "qualname": "TaskService.list_tasks",
+   "path": "tasks/service.py",
+   "parent": "sym:tasks/service.py::TaskService",
+   "line": 26,
+   "signature": "def list_tasks(self, pending_only: bool = False) -> list[Task]:",
+   "doc": "",
+   "test": false
+  },
+  {
+   "id": "sym:tasks/service.py::TaskService.complete",
+   "kind": "method",
+   "name": "complete",
+   "qualname": "TaskService.complete",
+   "path": "tasks/service.py",
+   "parent": "sym:tasks/service.py::TaskService",
+   "line": 32,
+   "signature": "def complete(self, task_id: int) -> Task:",
+   "doc": "",
+   "test": false
+  },
+  {
+   "id": "sym:tasks/service.py::TaskService.remove",
+   "kind": "method",
+   "name": "remove",
+   "qualname": "TaskService.remove",
+   "path": "tasks/service.py",
+   "parent": "sym:tasks/service.py::TaskService",
+   "line": 39,
+   "signature": "def remove(self, task_id: int) -> Task:",
+   "doc": "",
+   "test": false
+  },
+  {
+   "id": "sym:tasks/service.py::TaskService._find",
+   "kind": "method",
+   "name": "_find",
+   "qualname": "TaskService._find",
+   "path": "tasks/service.py",
+   "parent": "sym:tasks/service.py::TaskService",
+   "line": 47,
+   "signature": "def _find(tasks: list[Task], task_id: int) -> Task:",
+   "doc": "",
+   "test": false
+  },
+  {
+   "id": "file:tasks/storage.py",
+   "kind": "file",
+   "name": "storage.py",
+   "path": "tasks/storage.py",
+   "parent": "dir:tasks",
+   "lang": "python",
+   "test": false,
+   "lines": 30
+  },
+  {
+   "id": "sym:tasks/storage.py::default_path",
+   "kind": "function",
+   "name": "default_path",
+   "qualname": "default_path",
+   "path": "tasks/storage.py",
+   "parent": "file:tasks/storage.py",
+   "line": 12,
+   "signature": "def default_path() -> Path:",
+   "doc": "",
+   "test": false
+  },
+  {
+   "id": "sym:tasks/storage.py::JsonStore",
+   "kind": "class",
+   "name": "JsonStore",
+   "qualname": "JsonStore",
+   "path": "tasks/storage.py",
+   "parent": "file:tasks/storage.py",
+   "line": 16,
+   "signature": "class JsonStore:",
+   "doc": "",
+   "test": false
+  },
+  {
+   "id": "sym:tasks/storage.py::JsonStore.__init__",
+   "kind": "method",
+   "name": "__init__",
+   "qualname": "JsonStore.__init__",
+   "path": "tasks/storage.py",
+   "parent": "sym:tasks/storage.py::JsonStore",
+   "line": 17,
+   "signature": "def __init__(self, path: Path | None = None):",
+   "doc": "",
+   "test": false
+  },
+  {
+   "id": "sym:tasks/storage.py::JsonStore.load",
+   "kind": "method",
+   "name": "load",
+   "qualname": "JsonStore.load",
+   "path": "tasks/storage.py",
+   "parent": "sym:tasks/storage.py::JsonStore",
+   "line": 20,
+   "signature": "def load(self) -> list[Task]:",
+   "doc": "",
+   "test": false
+  },
+  {
+   "id": "sym:tasks/storage.py::JsonStore.save",
+   "kind": "method",
+   "name": "save",
+   "qualname": "JsonStore.save",
+   "path": "tasks/storage.py",
+   "parent": "sym:tasks/storage.py::JsonStore",
+   "line": 26,
+   "signature": "def save(self, tasks: list[Task]) -> None:",
+   "doc": "",
+   "test": false
+  },
+  {
+   "id": "file:tests/__init__.py",
+   "kind": "file",
+   "name": "__init__.py",
+   "path": "tests/__init__.py",
+   "parent": "dir:tests",
+   "lang": "python",
+   "test": true,
+   "lines": 0
+  },
+  {
+   "id": "file:tests/test_service.py",
+   "kind": "file",
+   "name": "test_service.py",
+   "path": "tests/test_service.py",
+   "parent": "dir:tests",
+   "lang": "python",
+   "test": true,
+   "lines": 39
+  },
+  {
+   "id": "sym:tests/test_service.py::TaskServiceTest",
+   "kind": "class",
+   "name": "TaskServiceTest",
+   "qualname": "TaskServiceTest",
+   "path": "tests/test_service.py",
+   "parent": "file:tests/test_service.py",
+   "line": 9,
+   "signature": "class TaskServiceTest(unittest.TestCase):",
+   "doc": "",
+   "test": true
+  },
+  {
+   "id": "sym:tests/test_service.py::TaskServiceTest.setUp",
+   "kind": "method",
+   "name": "setUp",
+   "qualname": "TaskServiceTest.setUp",
+   "path": "tests/test_service.py",
+   "parent": "sym:tests/test_service.py::TaskServiceTest",
+   "line": 10,
+   "signature": "def setUp(self):",
+   "doc": "",
+   "test": true
+  },
+  {
+   "id": "sym:tests/test_service.py::TaskServiceTest.tearDown",
+   "kind": "method",
+   "name": "tearDown",
+   "qualname": "TaskServiceTest.tearDown",
+   "path": "tests/test_service.py",
+   "parent": "sym:tests/test_service.py::TaskServiceTest",
+   "line": 14,
+   "signature": "def tearDown(self):",
+   "doc": "",
+   "test": true
+  },
+  {
+   "id": "sym:tests/test_service.py::TaskServiceTest.test_add_gives_increasing_ids",
+   "kind": "method",
+   "name": "test_add_gives_increasing_ids",
+   "qualname": "TaskServiceTest.test_add_gives_increasing_ids",
+   "path": "tests/test_service.py",
+   "parent": "sym:tests/test_service.py::TaskServiceTest",
+   "line": 17,
+   "signature": "def test_add_gives_increasing_ids(self):",
+   "doc": "",
+   "test": true
+  },
+  {
+   "id": "sym:tests/test_service.py::TaskServiceTest.test_tasks_survive_a_restart",
+   "kind": "method",
+   "name": "test_tasks_survive_a_restart",
+   "qualname": "TaskServiceTest.test_tasks_survive_a_restart",
+   "path": "tests/test_service.py",
+   "parent": "sym:tests/test_service.py::TaskServiceTest",
+   "line": 22,
+   "signature": "def test_tasks_survive_a_restart(self):",
+   "doc": "",
+   "test": true
+  },
+  {
+   "id": "sym:tests/test_service.py::TaskServiceTest.test_complete_and_filter_pending",
+   "kind": "method",
+   "name": "test_complete_and_filter_pending",
+   "qualname": "TaskServiceTest.test_complete_and_filter_pending",
+   "path": "tests/test_service.py",
+   "parent": "sym:tests/test_service.py::TaskServiceTest",
+   "line": 27,
+   "signature": "def test_complete_and_filter_pending(self):",
+   "doc": "",
+   "test": true
+  },
+  {
+   "id": "sym:tests/test_service.py::TaskServiceTest.test_unknown_id_raises",
+   "kind": "method",
+   "name": "test_unknown_id_raises",
+   "qualname": "TaskServiceTest.test_unknown_id_raises",
+   "path": "tests/test_service.py",
+   "parent": "sym:tests/test_service.py::TaskServiceTest",
+   "line": 33,
+   "signature": "def test_unknown_id_raises(self):",
+   "doc": "",
+   "test": true
+  },
+  {
+   "id": "sym:tests/test_service.py::TaskServiceTest.test_empty_title_is_rejected",
+   "kind": "method",
+   "name": "test_empty_title_is_rejected",
+   "qualname": "TaskServiceTest.test_empty_title_is_rejected",
+   "path": "tests/test_service.py",
+   "parent": "sym:tests/test_service.py::TaskServiceTest",
+   "line": 37,
+   "signature": "def test_empty_title_is_rejected(self):",
+   "doc": "",
+   "test": true
+  }
+ ],
+ "edges": [
+  {
+   "from": "file:tasks/__main__.py",
+   "to": "file:tasks/cli.py",
+   "kind": "imports",
+   "heuristic": false
+  },
+  {
+   "from": "file:tasks/__main__.py",
+   "to": "sym:tasks/cli.py::main",
+   "kind": "calls",
+   "heuristic": false
+  },
+  {
+   "from": "file:tasks/cli.py",
+   "to": "file:tasks/service.py",
+   "kind": "imports",
+   "heuristic": false
+  },
+  {
+   "from": "file:tasks/cli.py",
+   "to": "file:tasks/storage.py",
+   "kind": "imports",
+   "heuristic": false
+  },
+  {
+   "from": "sym:tasks/cli.py::build_parser",
+   "to": "sym:tasks/service.py::TaskService.add",
+   "kind": "calls",
+   "heuristic": true
+  },
+  {
+   "from": "sym:tasks/cli.py::main",
+   "to": "sym:tasks/service.py::TaskService.list_tasks",
+   "kind": "calls",
+   "heuristic": true
+  },
+  {
+   "from": "sym:tasks/cli.py::main",
+   "to": "sym:tasks/service.py::TaskService.add",
+   "kind": "calls",
+   "heuristic": true
+  },
+  {
+   "from": "sym:tasks/cli.py::main",
+   "to": "sym:tasks/service.py::TaskService.complete",
+   "kind": "calls",
+   "heuristic": true
+  },
+  {
+   "from": "sym:tasks/cli.py::main",
+   "to": "sym:tasks/service.py::TaskService.remove",
+   "kind": "calls",
+   "heuristic": true
+  },
+  {
+   "from": "sym:tasks/cli.py::main",
+   "to": "sym:tasks/cli.py::build_parser",
+   "kind": "calls",
+   "heuristic": false
+  },
+  {
+   "from": "sym:tasks/cli.py::main",
+   "to": "sym:tasks/service.py::TaskNotFound",
+   "kind": "uses",
+   "heuristic": false
+  },
+  {
+   "from": "sym:tasks/cli.py::main",
+   "to": "sym:tasks/service.py::TaskService",
+   "kind": "uses",
+   "heuristic": false
+  },
+  {
+   "from": "sym:tasks/cli.py::main",
+   "to": "sym:tasks/storage.py::JsonStore",
+   "kind": "uses",
+   "heuristic": false
+  },
+  {
+   "from": "file:tasks/service.py",
+   "to": "file:tasks/models.py",
+   "kind": "imports",
+   "heuristic": false
+  },
+  {
+   "from": "file:tasks/service.py",
+   "to": "file:tasks/storage.py",
+   "kind": "imports",
+   "heuristic": false
+  },
+  {
+   "from": "sym:tasks/service.py::TaskService.add",
+   "to": "sym:tasks/storage.py::JsonStore.load",
+   "kind": "calls",
+   "heuristic": true
+  },
+  {
+   "from": "sym:tasks/service.py::TaskService.add",
+   "to": "sym:tasks/storage.py::JsonStore.save",
+   "kind": "calls",
+   "heuristic": true
+  },
+  {
+   "from": "sym:tasks/service.py::TaskService.list_tasks",
+   "to": "sym:tasks/storage.py::JsonStore.load",
+   "kind": "calls",
+   "heuristic": true
+  },
+  {
+   "from": "sym:tasks/service.py::TaskService.complete",
+   "to": "sym:tasks/storage.py::JsonStore.load",
+   "kind": "calls",
+   "heuristic": true
+  },
+  {
+   "from": "sym:tasks/service.py::TaskService.complete",
+   "to": "sym:tasks/storage.py::JsonStore.save",
+   "kind": "calls",
+   "heuristic": true
+  },
+  {
+   "from": "sym:tasks/service.py::TaskService.remove",
+   "to": "sym:tasks/storage.py::JsonStore.load",
+   "kind": "calls",
+   "heuristic": true
+  },
+  {
+   "from": "sym:tasks/service.py::TaskService.remove",
+   "to": "sym:tasks/storage.py::JsonStore.save",
+   "kind": "calls",
+   "heuristic": true
+  },
+  {
+   "from": "sym:tasks/service.py::TaskService.__init__",
+   "to": "sym:tasks/storage.py::JsonStore",
+   "kind": "uses",
+   "heuristic": false
+  },
+  {
+   "from": "sym:tasks/service.py::TaskService.add",
+   "to": "sym:tasks/models.py::Task",
+   "kind": "uses",
+   "heuristic": false
+  },
+  {
+   "from": "sym:tasks/service.py::TaskService.list_tasks",
+   "to": "sym:tasks/models.py::Task",
+   "kind": "uses",
+   "heuristic": false
+  },
+  {
+   "from": "sym:tasks/service.py::TaskService.complete",
+   "to": "sym:tasks/models.py::Task",
+   "kind": "uses",
+   "heuristic": false
+  },
+  {
+   "from": "sym:tasks/service.py::TaskService.complete",
+   "to": "sym:tasks/service.py::TaskService._find",
+   "kind": "calls",
+   "heuristic": false
+  },
+  {
+   "from": "sym:tasks/service.py::TaskService.remove",
+   "to": "sym:tasks/models.py::Task",
+   "kind": "uses",
+   "heuristic": false
+  },
+  {
+   "from": "sym:tasks/service.py::TaskService.remove",
+   "to": "sym:tasks/service.py::TaskService._find",
+   "kind": "calls",
+   "heuristic": false
+  },
+  {
+   "from": "sym:tasks/service.py::TaskService._find",
+   "to": "sym:tasks/models.py::Task",
+   "kind": "uses",
+   "heuristic": false
+  },
+  {
+   "from": "sym:tasks/service.py::TaskService._find",
+   "to": "sym:tasks/service.py::TaskNotFound",
+   "kind": "uses",
+   "heuristic": false
+  },
+  {
+   "from": "file:tasks/storage.py",
+   "to": "file:tasks/models.py",
+   "kind": "imports",
+   "heuristic": false
+  },
+  {
+   "from": "sym:tasks/storage.py::JsonStore.load",
+   "to": "sym:tasks/models.py::Task.from_dict",
+   "kind": "calls",
+   "heuristic": true
+  },
+  {
+   "from": "sym:tasks/storage.py::JsonStore.save",
+   "to": "sym:tasks/models.py::Task.to_dict",
+   "kind": "calls",
+   "heuristic": true
+  },
+  {
+   "from": "sym:tasks/storage.py::JsonStore.__init__",
+   "to": "sym:tasks/storage.py::default_path",
+   "kind": "calls",
+   "heuristic": false
+  },
+  {
+   "from": "sym:tasks/storage.py::JsonStore.load",
+   "to": "sym:tasks/models.py::Task",
+   "kind": "uses",
+   "heuristic": false
+  },
+  {
+   "from": "sym:tasks/storage.py::JsonStore.save",
+   "to": "sym:tasks/models.py::Task",
+   "kind": "uses",
+   "heuristic": false
+  },
+  {
+   "from": "file:tests/test_service.py",
+   "to": "file:tasks/service.py",
+   "kind": "imports",
+   "heuristic": false
+  },
+  {
+   "from": "file:tests/test_service.py",
+   "to": "file:tasks/storage.py",
+   "kind": "imports",
+   "heuristic": false
+  },
+  {
+   "from": "sym:tests/test_service.py::TaskServiceTest.test_add_gives_increasing_ids",
+   "to": "sym:tasks/service.py::TaskService.add",
+   "kind": "calls",
+   "heuristic": true
+  },
+  {
+   "from": "sym:tests/test_service.py::TaskServiceTest.test_tasks_survive_a_restart",
+   "to": "sym:tasks/service.py::TaskService.add",
+   "kind": "calls",
+   "heuristic": true
+  },
+  {
+   "from": "sym:tests/test_service.py::TaskServiceTest.test_tasks_survive_a_restart",
+   "to": "sym:tasks/service.py::TaskService.list_tasks",
+   "kind": "calls",
+   "heuristic": true
+  },
+  {
+   "from": "sym:tests/test_service.py::TaskServiceTest.test_complete_and_filter_pending",
+   "to": "sym:tasks/service.py::TaskService.complete",
+   "kind": "calls",
+   "heuristic": true
+  },
+  {
+   "from": "sym:tests/test_service.py::TaskServiceTest.test_complete_and_filter_pending",
+   "to": "sym:tasks/service.py::TaskService.add",
+   "kind": "calls",
+   "heuristic": true
+  },
+  {
+   "from": "sym:tests/test_service.py::TaskServiceTest.test_complete_and_filter_pending",
+   "to": "sym:tasks/service.py::TaskService.list_tasks",
+   "kind": "calls",
+   "heuristic": true
+  },
+  {
+   "from": "sym:tests/test_service.py::TaskServiceTest.test_unknown_id_raises",
+   "to": "sym:tasks/service.py::TaskService.complete",
+   "kind": "calls",
+   "heuristic": true
+  },
+  {
+   "from": "sym:tests/test_service.py::TaskServiceTest.test_empty_title_is_rejected",
+   "to": "sym:tasks/service.py::TaskService.add",
+   "kind": "calls",
+   "heuristic": true
+  },
+  {
+   "from": "sym:tests/test_service.py::TaskServiceTest.setUp",
+   "to": "sym:tasks/service.py::TaskService",
+   "kind": "uses",
+   "heuristic": false
+  },
+  {
+   "from": "sym:tests/test_service.py::TaskServiceTest.setUp",
+   "to": "sym:tasks/storage.py::JsonStore",
+   "kind": "uses",
+   "heuristic": false
+  },
+  {
+   "from": "sym:tests/test_service.py::TaskServiceTest.test_tasks_survive_a_restart",
+   "to": "sym:tasks/service.py::TaskService",
+   "kind": "uses",
+   "heuristic": false
+  },
+  {
+   "from": "sym:tests/test_service.py::TaskServiceTest.test_tasks_survive_a_restart",
+   "to": "sym:tasks/storage.py::JsonStore",
+   "kind": "uses",
+   "heuristic": false
+  },
+  {
+   "from": "sym:tests/test_service.py::TaskServiceTest.test_unknown_id_raises",
+   "to": "sym:tasks/service.py::TaskNotFound",
+   "kind": "uses",
+   "heuristic": false
+  }
+ ],
+ "entry_points": [
+  "tasks/__main__.py",
+  "tasks/cli.py"
+ ],
+ "languages": {
+  "other": 3,
+  "markdown": 9,
+  "toml": 8,
+  "python": 200
+ },
+ "manifests": [
+  "pyproject.toml"
+ ],
+ "notes": "Python edges come from ast and are reliable. Edges marked heuristic come from regex scanning: review them and fix them in architecture.json."
+}

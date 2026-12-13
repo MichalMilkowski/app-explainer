@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tasks: a to-do list app, built from scratch</title>
+<style>
+:root{
+  --bg:#f7f7f5;--panel:#ffffff;--ink:#1d1d1f;--muted:#6b6b70;--line:#e4e4e0;--accent:#3d5afe;--accent-soft:#e8ebff;
+  --add:#e6f6ea;--add-ink:#1a7f37;--del:#fdecec;--del-ink:#b42318;--code-bg:#fbfbfa;--hover:#fff6d6;
+  --kw:#8a2be2;--str:#0a7d50;--num:#b35900;--com:#8b8b8b;--fn:#1f5fbf;--type:#b0306f;--dec:#a15c00;
+  --shadow:0 8px 30px rgba(0,0,0,.12);
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#141416;--panel:#1c1c1f;--ink:#ececf0;--muted:#9a9aa3;--line:#2e2e33;--accent:#8c9eff;--accent-soft:#252a45;
+  --add:#12301c;--add-ink:#6fdd8b;--del:#3a1717;--del-ink:#ff8a80;--code-bg:#18181b;--hover:#3a3320;
+  --kw:#c792ea;--str:#7fd6a6;--num:#f7a26b;--com:#7a7a82;--fn:#82aaff;--type:#f07178;--dec:#ffcb6b;
+  --shadow:0 8px 30px rgba(0,0,0,.5);
+}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;color:inherit}
+code,pre,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+body{display:grid;grid-template-rows:auto 1fr auto;height:100vh}
+header{display:flex;align-items:center;gap:16px;padding:8px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+header .app{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:30vw}
+header .aud{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:1px 8px;white-space:nowrap}
+.tabs{display:flex;gap:4px;margin-left:8px}
+.tabs button{border:0;background:none;padding:6px 12px;border-radius:8px;cursor:pointer;color:var(--muted)}
+.tabs button.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.progress{flex:1;display:flex;gap:3px;min-width:120px}
+.progress div{flex:1;height:6px;border-radius:3px;background:var(--line);overflow:hidden;cursor:pointer;position:relative}
+.progress div i{position:absolute;inset:0;background:var(--accent);transform-origin:left}
+.progress div:hover{outline:2px solid var(--accent-soft)}
+main{min-height:0;position:relative}
+.view{position:absolute;inset:0}
+[hidden]{display:none !important}
+#walk{display:grid;grid-template-columns:210px minmax(0,1fr) 380px}
+#tree{border-right:1px solid var(--line);overflow:auto;padding:10px 6px;background:var(--panel);font-size:13px}
+#tree h4,#details h4{margin:4px 8px 8px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.tnode{padding:2px 8px;border-radius:6px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tnode:hover{background:var(--accent-soft)}
+.tnode.dir{color:var(--muted);cursor:default}
+.tnode.dir:hover{background:none}
+.tnode.active{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.tnode.new::after{content:"new";font-size:10px;margin-left:6px;color:var(--add-ink);background:var(--add);border-radius:4px;padding:0 4px}
+.tnode.changed::after{content:"edited";font-size:10px;margin-left:6px;color:var(--accent);background:var(--accent-soft);border-radius:4px;padding:0 4px}
+#center{overflow:auto;padding:22px 28px 40px}
+.crumb{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+#stitle{margin:4px 0 6px;font-size:24px;line-height:1.25}
+#smsg{font-size:17px;margin:0 0 18px;max-width:780px}
+.typebadge{display:inline-block;font-size:11px;padding:1px 8px;border-radius:99px;background:var(--accent-soft);color:var(--accent);margin-left:8px;vertical-align:middle;text-transform:none;letter-spacing:0}
+ul.bul{margin:0 0 16px;padding-left:20px;font-size:15px}
+ul.bul li{margin:4px 0}
+pre.treebox{background:var(--code-bg);border:1px solid var(--line);border-radius:10px;padding:12px 16px;font-size:13px;overflow:auto}
+.note{background:var(--accent-soft);border-radius:10px;padding:10px 14px;margin:12px 0;font-size:14px}
+/* editor */
+.editor{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--code-bg);margin-top:6px}
+.etabs{display:flex;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto}
+.etabs button{border:0;border-right:1px solid var(--line);background:none;padding:7px 14px;cursor:pointer;font-size:12.5px;color:var(--muted);white-space:nowrap}
+.etabs button.on{background:var(--code-bg);color:var(--ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--accent)}
+.etabs .opnote{margin-left:auto;padding:7px 12px;font-size:12px;color:var(--muted);white-space:nowrap}
+.code{font-size:13px;line-height:20px;padding:6px 0;overflow:auto;max-height:calc(100vh - 330px);min-height:160px}
+.blk{position:relative;border-radius:4px;transition:background .1s}
+.blk.past{cursor:help}
+.blk.past:hover,.blk.hl{background:var(--hover)}
+.ln{display:grid;grid-template-columns:4px 44px minmax(0,1fr);white-space:pre;min-height:20px}
+.ln .st{width:4px}
+.ln .no{color:var(--muted);text-align:right;padding-right:12px;user-select:none;opacity:.7}
+.ln .tx{padding-right:16px}
+.ln.add{background:var(--add)}
+.ln.add .no{color:var(--add-ink);opacity:1}
+.ln.del{background:var(--del);color:var(--del-ink)}
+.ln.del .tx{text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--del-ink) 45%,transparent)}
+.fold{padding:2px 0 2px 60px;color:var(--muted);font-size:12px;cursor:pointer;background:repeating-linear-gradient(135deg,transparent 0 6px,var(--line) 6px 7px)}
+.fold:hover{color:var(--accent)}
+.k{color:var(--kw)}.s{color:var(--str)}.n{color:var(--num)}.c{color:var(--com);font-style:italic}.f{color:var(--fn)}.t{color:var(--type)}.d{color:var(--dec)}.h{font-weight:700;color:var(--fn)}
+.emptyfile{padding:14px 60px;color:var(--muted);font-style:italic}
+.hint{font-size:12px;color:var(--muted);margin:8px 2px}
+/* terminal */
+.term{background:#111214;color:#e6e6e6;border-radius:12px;padding:12px 16px;font-size:13px;margin:10px 0;overflow:auto;max-height:420px}
+.term .p{color:#7ee787}
+.term .o{color:#c9d1d9;white-space:pre-wrap}
+.term .vt{float:right;font-size:11px;border-radius:99px;padding:1px 8px;font-family:system-ui}
+.term .vt.ok{background:#1a7f37;color:#fff}.term .vt.bad{background:#b42318;color:#fff}.term .vt.no{background:#444;color:#ddd}
+.term .lbl{color:#8b949e;font-family:system-ui;font-size:12px;margin-bottom:4px}
+/* details */
+#details{border-left:1px solid var(--line);overflow:auto;padding:14px 16px 40px;background:var(--panel)}
+.sec{margin:0 0 16px}
+.sec h5{margin:0 0 4px;font-size:12.5px;display:flex;align-items:center;gap:6px}
+.sec p{margin:0}
+.src{font-size:10.5px;font-weight:500;border-radius:99px;padding:0 7px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.src.inferred{border-style:dashed}
+.src.docs,.src.code{color:var(--add-ink);border-color:var(--add-ink)}
+.src.conversation,.src.session,.src.history{color:var(--accent);border-color:var(--accent)}
+.alt{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:6px 0;background:var(--bg)}
+.alt b{display:block;margin-bottom:2px}
+.concept{border-left:3px solid var(--accent);padding:2px 0 2px 10px;margin:6px 0}
+.concept b{display:block}
+.link{color:var(--accent);cursor:pointer;text-decoration:none}
+.link:hover{text-decoration:underline}
+.hist{font-size:13px;border-left:3px solid var(--line);padding-left:10px;margin:6px 0}
+.hist .when{color:var(--muted);font-size:11.5px}
+.empty{color:var(--muted);font-style:italic}
+/* footer */
+footer{display:flex;align-items:center;gap:12px;padding:8px 16px;background:var(--panel);border-top:1px solid var(--line)}
+footer .btn{border:1px solid var(--line);background:var(--panel);padding:7px 16px;border-radius:9px;cursor:pointer}
+footer .btn.primary{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600;padding:7px 24px}
+footer .btn:disabled{opacity:.4;cursor:default}
+footer select{font:inherit;padding:6px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);max-width:320px}
+footer .count{color:var(--muted);font-variant-numeric:tabular-nums}
+footer label{color:var(--muted);font-size:13px;display:flex;gap:5px;align-items:center;cursor:pointer}
+.spacer{flex:1}
+/* popover */
+.pop{position:fixed;z-index:50;max-width:420px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:12px 14px;font-size:13px}
+.pop[hidden]{display:none}
+.pop .pt{font-weight:650;font-size:14px;margin:2px 0 4px}
+.pop .pk{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.pop p{margin:4px 0}
+.pop .sig{background:var(--code-bg);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:12px;margin:6px 0;white-space:pre-wrap;word-break:break-word}
+.pop .go{margin-top:8px;border:1px solid var(--accent);color:var(--accent);background:none;border-radius:8px;padding:3px 10px;cursor:pointer;font-size:12px}
+.pop ul{margin:4px 0;padding-left:18px}
+/* diagrams */
+.diagram{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;overflow:auto}
+svg text{fill:var(--ink);font-family:system-ui,sans-serif}
+.dnode rect{fill:var(--panel);stroke:var(--line);stroke-width:1.5}
+.dnode.new rect{stroke:var(--accent);stroke-width:2.5;fill:var(--accent-soft)}
+.dnode.hl rect{stroke:var(--accent);stroke-width:2.5}
+.dnode{cursor:help}
+.dnode .sub{fill:var(--muted);font-size:11px}
+.dedge path{fill:none;stroke:var(--muted);stroke-width:1.6}
+.dedge.new path{stroke:var(--accent);stroke-width:2.4}
+.dedge text{font-size:11px;fill:var(--muted)}
+.fadein{animation:fi .45s ease}
+@keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+/* architecture */
+#arch{display:grid;grid-template-rows:auto auto 1fr}
+.actl{display:flex;gap:18px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+.seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.seg button{border:0;background:none;padding:5px 12px;cursor:pointer;color:var(--muted)}
+.seg button.on{background:var(--accent);color:#fff}
+.actl label{display:flex;gap:5px;align-items:center;color:var(--muted);font-size:13px;cursor:pointer}
+.legend{display:flex;gap:12px;font-size:12px;color:var(--muted);margin-left:auto;align-items:center}
+.legend span{display:flex;align-items:center;gap:4px}
+.legend i{display:inline-block;width:22px;height:0;border-top:2px solid}
+.asum{padding:10px 16px;color:var(--ink);font-size:14px;max-width:1000px}
+.asum .muted{color:var(--muted)}
+#archwrap{overflow:auto;position:relative}
+.anode{cursor:pointer}
+.anode rect.box{fill:var(--panel);stroke-width:1.5}
+.anode .hdr{font-weight:650;font-size:12.5px}
+.anode .sub{fill:var(--muted);font-size:10.5px}
+.arow{cursor:pointer}
+.arow rect{fill:transparent}
+.arow:hover rect,.arow.hl rect{fill:var(--hover)}
+.arow text{font-size:12px}
+.arow .kind{fill:var(--muted);font-size:10px}
+.aedge{fill:none;stroke-width:1.6;opacity:.75}
+.aedge.imports{stroke:var(--muted)}
+.aedge.calls{stroke:var(--accent)}
+.aedge.uses{stroke:#b0306f;stroke-dasharray:5 3}
+.aedge.inherits{stroke:#0a7d50;stroke-width:2.2}
+.aedge.heur{stroke-dasharray:2 3}
+.ahit{fill:none;stroke:transparent;stroke-width:12;cursor:help}
+.dim .anode:not(.hl),.dim .arow:not(.hl){opacity:.28}
+.dim .aedge:not(.hl){opacity:.08}
+.aedge.hl{opacity:1;stroke-width:2.6}
+.anode.notyet{opacity:.35}
+/* glossary */
+#gloss{overflow:auto;padding:24px 32px}
+#gloss .g{max-width:860px}
+#gloss .gi{border-bottom:1px solid var(--line);padding:10px 0;display:grid;grid-template-columns:220px 1fr;gap:16px}
+#gloss .gi.future{opacity:.4}
+#gloss .gi b{font-size:15px}
+#gloss h2{margin:0 0 4px}
+.kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;font-size:12px}
+@media (max-width:1100px){#walk{grid-template-columns:0 minmax(0,1fr) 340px}#tree{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <span class="app" id="appname"></span>
+  <span class="aud" id="aud"></span>
+  <nav class="tabs" id="tabs">
+    <button data-v="walk" class="on">Walkthrough</button>
+    <button data-v="arch">Architecture</button>
+    <button data-v="gloss">Glossary</button>
+  </nav>
+  <div class="progress" id="progress"></div>
+</header>
+<main>
+  <section id="walk" class="view">
+    <aside id="tree"></aside>
+    <div id="center">
+      <div class="crumb" id="crumb"></div>
+      <h1 id="stitle"></h1>
+      <p id="smsg"></p>
+      <div id="visual"></div>
+    </div>
+    <aside id="details"></aside>
+  </section>
+  <section id="arch" class="view" hidden>
+    <div class="actl">
+      <div class="seg" id="alevel">
+        <button data-l="folders">Folders</button>
+        <button data-l="files" class="on">Files</button>
+        <button data-l="symbols">Classes &amp; functions</button>
+      </div>
+      <label><input type="checkbox" id="asof" checked> Only what exists at step <b id="asofn"></b></label>
+      <label><input type="checkbox" id="atests" checked> Tests</label>
+      <label><input type="checkbox" id="anoncode"> Config &amp; docs files</label>
+      <div class="legend">
+        <span><i style="border-color:var(--muted)"></i>imports</span>
+        <span><i style="border-color:var(--accent)"></i>calls</span>
+        <span><i style="border-color:#b0306f;border-top-style:dashed"></i>uses</span>
+        <span><i style="border-color:#0a7d50"></i>inherits</span>
+      </div>
+    </div>
+    <div class="asum" id="asum"></div>
+    <div id="archwrap"></div>
+  </section>
+  <section id="gloss" class="view" hidden><div class="g" id="glossbody"></div></section>
+</main>
+<footer>
+  <button class="btn" id="back">◀ Back</button>
+  <select id="chapsel" title="Jump to chapter"></select>
+  <span class="count" id="count"></span>
+  <label title="Show the whole file instead of only the area around the change"><input type="checkbox" id="whole"> Whole file</label>
+  <span class="spacer"></span>
+  <span class="hint">Hover over earlier code to see the step that wrote it · <span class="kbd">←</span> <span class="kbd">→</span></span>
+  <button class="btn primary" id="next">Next ▶</button>
+</footer>
+<div class="pop" id="pop" hidden></div>
+<script id="data" type="application/json">{"meta": {"title": "tasks: a to-do list app, built from scratch", "app_root": "../..", "audience": "beginner", "include": [], "exclude": [], "not_built": [], "checkpoints": {"isolate_home": true, "timeout": 60}, "output": "../index.html"}, "chapters": [{"n": 1, "title": "The big picture", "goal": "Know what the app does and which parts it has before writing any code."}, {"n": 2, "title": "Setting up the project", "goal": "An empty folder becomes a Python project under version control."}, {"n": 3, "title": "A walking skeleton", "goal": "The smallest version that runs from end to end: add and list tasks."}, {"n": 4, "title": "The Task model", "goal": "Give tasks a creation time and an explicit JSON format."}, {"n": 5, "title": "Storage", "goal": "Store tasks in a stable, readable format."}, {"n": 6, "title": "The service: the app's rules", "goal": "Finish, remove and filter tasks, and handle unknown ids."}, {"n": 7, "title": "The command line", "goal": "Expose every feature as a command with clear output and errors."}, {"n": 8, "title": "Tests", "goal": "Automatic checks that the rules keep working."}, {"n": 9, "title": "Second pass: hardening and configuration", "goal": "Validate input, make the storage location configurable, never corrupt the file, and install the app as a command."}, {"n": 10, "title": "Recap", "goal": "See the whole app at once and where to go next."}], "steps": [{"id": "s001", "chapter": 1, "type": "overview", "title": "What we are building", "message": "We will build `tasks`, a tiny to-do list you use from the terminal. You type a command such as `tasks add \"Buy milk\"`, and the app remembers your tasks in a file.", "bullets": ["tasks add \"Buy milk\"   → Added #1: Buy milk", "tasks list             → [ ] 1. Buy milk", "tasks done 1           → Finished #1: Buy milk"], "details": {"why": {"text": "A to-do list is small enough to build in one sitting but has every part a real app has: reading input, applying rules, saving data, handling errors, configuration and tests.", "source": "inferred"}, "goal": "Know what the finished app does before you see any code.", "concepts": [{"term": "Terminal", "explain": "A window where you type commands as text instead of clicking buttons. On Windows it is called PowerShell or Command Prompt; on macOS and Linux, Terminal."}, {"term": "Command-line app (CLI)", "explain": "A program you run by typing its name and some words (arguments) in the terminal. It prints its answer as text."}]}, "index": 0}, {"id": "s002", "chapter": 1, "type": "diagram", "title": "It starts with you", "message": "Every action begins with you typing a command in the terminal. Let's follow that command through the app, one part at a time.", "diagram": {"add_nodes": [{"id": "you", "label": "You", "sub": "typing in the terminal", "col": 0, "row": 0, "desc": "The person using the app. Everything the app does is a reaction to a command you type."}]}, "details": {"goal": "Picture the app as a chain of parts that hand work to each other.", "concepts": [{"term": "Argument", "explain": "A word you type after a command's name. In `tasks add \"Buy milk\"`, `add` and `Buy milk` are arguments."}]}, "index": 1}, {"id": "s003", "chapter": 1, "type": "diagram", "title": "The command line interface reads what you typed", "message": "The first part, the CLI, turns your typed words into a clear request such as \"add a task called Buy milk\". It also prints the answer back to you.", "diagram": {"add_nodes": [{"id": "cli", "label": "CLI", "sub": "reads commands, prints results", "col": 1, "row": 0, "desc": "Command line interface. Understands what you typed, asks the service to do it, and prints the result or an error message."}], "add_edges": [{"from": "you", "to": "cli", "label": "types a command"}]}, "details": {"why": {"text": "Keeping all the text-parsing and printing in one place means the rest of the app never deals with raw typed text.", "source": "inferred"}, "goal": "One part owns talking to the user.", "used_later": [{"step": "s022", "note": "where we create the CLI file"}]}, "index": 2}, {"id": "s004", "chapter": 1, "type": "diagram", "title": "The service holds the rules", "message": "The CLI hands the request to the service. The service knows the rules: new tasks get the next number, you can't finish a task that doesn't exist, titles can't be empty.", "diagram": {"add_nodes": [{"id": "service", "label": "Service", "sub": "the app's rules", "col": 2, "row": 0, "desc": "TaskService: adds, lists, finishes and removes tasks, and enforces the rules. It does not know about the terminal or about files."}], "add_edges": [{"from": "cli", "to": "service", "label": "add / list / done / rm"}]}, "decision": true, "details": {"why": {"text": "Rules that don't depend on the terminal can be tested directly, and could later be reused by a web or phone app without changes.", "source": "inferred"}, "goal": "Separate what the app does from how you talk to it.", "alternatives": [{"option": "Put everything in one script", "why_not": "Fine for 30 lines, but the rules, printing and file handling get tangled, and you can't test the rules without simulating typing.", "source": "inferred"}], "concepts": [{"term": "Separation of concerns", "explain": "Each part of a program has one job. When something changes (say, where data is stored), only one part needs editing."}], "used_later": [{"step": "s019", "note": "where we create the service"}]}, "index": 3}, {"id": "s005", "chapter": 1, "type": "diagram", "title": "Storage remembers tasks between runs", "message": "A program forgets everything when it stops. So the service asks the storage part to save tasks into a file and load them back next time.", "diagram": {"add_nodes": [{"id": "storage", "label": "Storage", "sub": "load / save", "col": 3, "row": 0, "desc": "JsonStore: the only part that touches the disk. Reads the task list from a JSON file and writes it back."}, {"id": "file", "label": "~/.tasks.json", "sub": "a text file on disk", "col": 4, "row": 0, "desc": "The data file. JSON is plain text, so you can open it in any editor and read your tasks."}], "add_edges": [{"from": "service", "to": "storage", "label": "load / save"}, {"from": "storage", "to": "file", "label": "reads & writes"}]}, "details": {"why": {"text": "Keeping file access in one place means we could switch from a JSON file to a database by rewriting only the storage part.", "source": "inferred"}, "goal": "Tasks survive closing the terminal.", "concepts": [{"term": "Persistence", "explain": "Keeping data after the program stops, usually by writing it to a file or a database."}], "used_later": [{"step": "s016", "note": "where we create the storage"}]}, "index": 4}, {"id": "s006", "chapter": 1, "type": "diagram", "title": "One small data type travels everywhere", "message": "Every part passes around the same thing: a Task, with a number, a title, and whether it is done. Defining it once keeps all parts in agreement.", "diagram": {"add_nodes": [{"id": "task", "label": "Task", "sub": "id · title · done · created", "col": 2, "row": 1, "desc": "The data model: one to-do item. The service creates Tasks, storage turns them into JSON and back, the CLI prints them."}], "add_edges": [{"from": "service", "to": "task", "label": "creates"}, {"from": "storage", "to": "task", "label": "converts"}]}, "details": {"goal": "Name the one piece of data the whole app is about.", "concepts": [{"term": "Data model", "explain": "A description of the shape of your data: which fields it has and what type each field is."}], "used_later": [{"step": "s015", "note": "where we define Task"}]}, "index": 5}, {"id": "s007", "chapter": 1, "type": "overview", "title": "Tools: only Python", "message": "We use Python and nothing but its built-in standard library. There is nothing to install apart from Python itself.", "bullets": ["argparse: reads command-line arguments", "json: turns data into text and back", "dataclasses: defines the Task type with little code", "pathlib: works with file paths on any operating system", "unittest: runs automated tests"], "decision": true, "details": {"why": {"text": "No dependencies means anyone with Python can run it immediately, and there is nothing to keep up to date.", "source": "inferred"}, "goal": "Keep setup to zero steps.", "alternatives": [{"option": "click or typer for the command line", "why_not": "Nicer syntax, but an extra package to install. argparse covers our four commands easily.", "source": "inferred"}, {"option": "SQLite database instead of a JSON file", "why_not": "Built into Python too, but overkill for a short list, and the data is no longer readable in a text editor.", "source": "inferred"}, {"option": "pytest for tests", "why_not": "The most popular test tool, but it must be installed. unittest is built in and enough here.", "source": "inferred"}], "concepts": [{"term": "Standard library", "explain": "The modules that come with Python itself. You can `import` them without installing anything."}]}, "index": 6}, {"id": "s008", "chapter": 1, "type": "overview", "title": "Where we are heading", "message": "Here is the finished project: one folder for the app's code, one for tests, and three small files at the top. We will create every one of them, in order.", "tree": "tasks-app/\n├── .gitignore          files git should not track\n├── pyproject.toml      project name, version, the `tasks` command\n├── README.md           how to use it\n├── tasks/              the app\n│   ├── __init__.py     marks the folder as a package\n│   ├── __main__.py     lets you run `python -m tasks`\n│   ├── models.py       Task\n│   ├── storage.py      JsonStore\n│   ├── service.py      TaskService\n│   └── cli.py          the command line\n└── tests/\n    ├── __init__.py\n    └── test_service.py", "details": {"goal": "Have a map before the journey starts.", "why": {"text": "Each file matches one part of the diagram, so the structure of the folder tells you the structure of the app.", "source": "code"}}, "index": 7}, {"id": "s009", "chapter": 2, "type": "command", "title": "Create the project folder", "message": "Make an empty folder for the project and turn on git in it. Git will record every change we make from now on.", "command": {"cmd": "mkdir tasks-app\ncd tasks-app\ngit init", "output": "Initialized empty Git repository in /home/you/tasks-app/.git/"}, "details": {"why": {"text": "Version control from the first minute means you can always see what changed and undo mistakes.", "source": "inferred"}, "goal": "A clean, tracked starting point.", "concepts": [{"term": "Git", "explain": "A version control tool: it saves snapshots (commits) of your files so you can compare and restore earlier versions."}, {"term": "Repository", "explain": "A folder whose history git tracks. `git init` creates the hidden .git folder where the history lives."}]}, "index": 8}, {"id": "s010", "chapter": 2, "type": "command", "title": "Check your Python version", "message": "We need Python 3.10 or newer. Check what you have.", "command": {"cmd": "python3 --version", "output": "Python 3.12.3"}, "details": {"why": {"text": "The code uses the `Path | None` way of writing \"a path or nothing\", which only works from Python 3.10.", "source": "code"}, "goal": "Avoid confusing errors later caused by an old Python.", "concepts": [{"term": "python3", "explain": "The command that starts Python 3. On Windows it is often just `python` or `py`."}]}, "index": 9}, {"id": "s011", "chapter": 2, "type": "create", "file": ".gitignore", "title": "Tell git what to ignore", "message": "Python creates cache files when it runs your code. List them in .gitignore so git never saves them.", "ops": [{"op": "create", "text": "__pycache__/\n*.pyc\n"}], "details": {"why": {"text": "Cache files are rebuilt automatically and differ between computers; committing them only adds noise.", "source": "inferred"}, "goal": "Keep the repository to files a human wrote.", "concepts": [{"term": ".gitignore", "explain": "A text file listing names or patterns (like *.pyc) that git should pretend do not exist."}, {"term": "__pycache__", "explain": "A folder where Python stores pre-compiled versions of your files (.pyc) so they start faster next time."}], "used_later": [{"step": "s025", "note": "we add our data file here"}]}, "index": 10}, {"id": "s012", "chapter": 2, "type": "create", "file": "pyproject.toml", "title": "Describe the project", "message": "pyproject.toml is the project's ID card: its name, version, and which Python it needs. Tools like pip read it to install the app.", "ops": [{"op": "create", "text": "[project]\nname = \"tasks\"\nversion = \"0.1.0\"\ndescription = \"A tiny command-line to-do list\"\nrequires-python = \">=3.10\"\n"}], "decision": true, "details": {"why": {"text": "It is the standard place for Python project settings, so any tool knows where to look.", "source": "inferred"}, "goal": "Make the folder an installable Python project.", "alternatives": [{"option": "setup.py", "why_not": "The older way: a Python script instead of a settings file. Still works, but new projects use pyproject.toml.", "source": "inferred"}, {"option": "requirements.txt only", "why_not": "That file just lists packages to install. We have none, and it cannot describe the project itself.", "source": "inferred"}], "concepts": [{"term": "TOML", "explain": "A simple settings-file format: [sections] and key = value lines."}], "used_later": [{"step": "s059", "note": "we add the `tasks` command here"}]}, "index": 11}, {"id": "s013", "chapter": 2, "type": "create", "file": "README.md", "title": "Start the README", "message": "Every project gets a README: the first file people read. One sentence is enough for now.", "ops": [{"op": "create", "text": "# tasks\n\nA tiny command-line to-do list that keeps your tasks in a JSON file.\n"}], "details": {"why": {"text": "Code hosts like GitHub show README.md on the project's front page.", "source": "inferred"}, "goal": "Say what the project is in one line.", "concepts": [{"term": "Markdown (.md)", "explain": "Plain text with light formatting: `#` makes a heading, indented lines become code."}], "used_later": [{"step": "s060", "note": "we add usage examples"}]}, "index": 12}, {"id": "s014", "chapter": 2, "type": "create", "file": "tasks/__init__.py", "title": "Create the app's package", "message": "Make a folder called `tasks` with an __init__.py file inside. That file turns the folder into a package: something Python can import.", "ops": [{"op": "create", "text": "\"\"\"A tiny command-line to-do list.\"\"\"\n\n__version__ = \"0.1.0\"\n"}], "details": {"why": {"text": "Splitting the app into several files only works if Python can import them from one another, and a package is how it finds them.", "source": "inferred"}, "goal": "A home for all the app's code.", "concepts": [{"term": "Package", "explain": "A folder of Python files that you can import as one unit, e.g. `from tasks.models import Task`."}, {"term": "Docstring", "explain": "A string in triple quotes at the top of a file, class or function. It documents what that thing is for."}]}, "index": 13}, {"id": "s015", "chapter": 3, "type": "create", "file": "tasks/models.py", "section": "models.py", "title": "Define a Task", "message": "Create models.py and describe what a task is: a number, a title, and whether it is done. The `@dataclass` line writes the boring parts of the class for us.", "ops": [{"op": "create", "text": "\"\"\"The Task data type and how it is turned into JSON and back.\"\"\"\n\nfrom dataclasses import dataclass\n\n\n@dataclass\nclass Task:\n    id: int\n    title: str\n    done: bool = False\n"}], "decision": true, "details": {"why": {"text": "We start with the data because every other part uses it, and it depends on nothing.", "source": "code"}, "goal": "A single, shared definition of a task.", "how_it_works": "Each line inside the class is a field with a type. `done: bool = False` means new tasks start as not done unless you say otherwise. Task(id=1, title=\"Buy milk\") now creates a task.", "alternatives": [{"option": "A plain dictionary {\"id\": 1, \"title\": ...}", "why_not": "No fixed shape: a typo like task[\"titel\"] only fails when that line runs, and editors cannot autocomplete the fields.", "source": "inferred"}, {"option": "A regular class with __init__", "why_not": "Works the same, but you write the constructor, comparison and printing code by hand. @dataclass generates them.", "source": "inferred"}, {"option": "namedtuple", "why_not": "Cannot be changed after creation, and we need to set done = True later.", "source": "inferred"}], "concepts": [{"term": "Class", "explain": "A blueprint for objects. Task is the blueprint; each actual to-do item is an object (instance) made from it."}, {"term": "Type hint", "explain": "The `: int` or `: str` after a name. It documents what kind of value is expected; Python does not enforce it, but editors and tools use it."}, {"term": "@dataclass", "explain": "A decorator that reads the fields of a class and automatically writes the __init__, __repr__ and __eq__ methods."}, {"term": "Decorator", "explain": "A line starting with @ placed above a function or class. It wraps or changes the thing below it."}], "used_later": [{"step": "s027", "note": "we add a creation time"}, {"step": "s028", "note": "and a JSON format"}]}, "index": 14}, {"id": "s016", "chapter": 3, "type": "create", "file": "tasks/storage.py", "section": "storage.py", "title": "Start the storage class", "message": "Create storage.py with a JsonStore class. For now it only remembers which file to use.", "ops": [{"op": "create", "text": "\"\"\"Reads and writes the task list as a JSON file.\"\"\"\n\nimport json\nfrom pathlib import Path\n\nfrom .models import Task\n\n\nclass JsonStore:\n    def __init__(self, path: Path):\n        self.path = Path(path)\n"}], "decision": true, "details": {"why": {"text": "Storage is the next layer up: it needs Task, and the service will need it.", "source": "code"}, "goal": "One object that knows where the data file is.", "how_it_works": "`__init__` runs when you create a JsonStore. It stores the path on the object as self.path, so load and save can use it later. `from .models import Task` imports Task from the file next to this one (the dot means \"this package\").", "alternatives": [{"option": "SQLite", "why_not": "A real database is safer with many users or lots of data, but we have one user and a short list.", "source": "inferred"}, {"option": "pickle", "why_not": "Python's own binary format: not readable by humans, and loading a pickle file from someone else can run arbitrary code.", "source": "inferred"}, {"option": "CSV", "why_not": "Fine for tables, but every value becomes text, so we would convert numbers and true/false by hand.", "source": "inferred"}], "concepts": [{"term": "import", "explain": "Makes code from another module available in this file. `import json` loads the standard JSON module."}, {"term": "pathlib.Path", "explain": "An object representing a file path. It works on Windows and Unix alike and has handy methods such as .exists() and .open()."}, {"term": "self", "explain": "Inside a method, self is the object the method was called on. self.path is \"this store's path\"."}]}, "index": 15}, {"id": "s017", "chapter": 3, "type": "edit", "file": "tasks/storage.py", "section": "storage.py", "title": "Load tasks from the file", "message": "Add load(). If the file does not exist yet we return an empty list; otherwise we read the JSON and turn each item into a Task.", "ops": [{"op": "append", "text": "\n    def load(self) -> list[Task]:\n        if not self.path.exists():\n            return []\n        with self.path.open() as f:\n            return [Task(**item) for item in json.load(f)]\n"}], "details": {"why": {"text": "On the very first run there is no file yet; without the check the app would crash before you add anything.", "source": "inferred"}, "goal": "Get the saved tasks back as Task objects.", "how_it_works": "json.load reads the file into a list of dictionaries. Task(**item) unpacks each dictionary into keyword arguments: Task(id=1, title=\"Buy milk\", done=False).", "concepts": [{"term": "JSON", "explain": "JavaScript Object Notation: a text format for lists [ ] and key/value objects { }. Almost every language can read it."}, {"term": "with ... as f", "explain": "A context manager: opens the file and guarantees it is closed again, even if an error happens."}, {"term": "List comprehension", "explain": "[expression for item in collection] builds a new list in one line."}, {"term": "** unpacking", "explain": "f(**d) passes each key of dictionary d as a named argument."}], "used_later": [{"step": "s030", "note": "replaced by Task.from_dict"}]}, "index": 16}, {"id": "s018", "chapter": 3, "type": "edit", "file": "tasks/storage.py", "section": "storage.py", "title": "Save tasks to the file", "message": "Add save(): open the file for writing and dump every task as JSON. This simple version will be improved twice later.", "ops": [{"op": "append", "text": "\n    def save(self, tasks: list[Task]) -> None:\n        with self.path.open(\"w\") as f:\n            json.dump([t.__dict__ for t in tasks], f)\n"}], "details": {"why": {"text": "Saving the whole list every time is the simplest correct approach for a small list.", "source": "inferred"}, "goal": "Make changes permanent.", "how_it_works": "\"w\" opens the file for writing (replacing old content). t.__dict__ is the object's fields as a dictionary, which json can write.", "alternatives": [{"option": "Append only the new task", "why_not": "JSON files cannot be extended line by line, and finishing or removing tasks changes existing entries anyway.", "source": "inferred"}], "concepts": [{"term": "-> None", "explain": "A return type hint saying the function returns nothing useful."}], "used_later": [{"step": "s030", "note": "use to_dict instead of __dict__"}, {"step": "s058", "note": "make saving crash-safe"}]}, "index": 17}, {"id": "s019", "chapter": 3, "type": "create", "file": "tasks/service.py", "section": "service.py", "title": "Start the service", "message": "Create service.py with a TaskService. It receives a store when it is created and keeps it for later.", "ops": [{"op": "create", "text": "\"\"\"The rules of the app: adding, finishing, listing and removing tasks.\"\"\"\n\nfrom .models import Task\nfrom .storage import JsonStore\n\n\nclass TaskService:\n    def __init__(self, store: JsonStore):\n        self.store = store\n"}], "decision": true, "details": {"why": {"text": "The service is given its store instead of creating one itself, so tests can hand it a store that writes to a temporary file.", "source": "code"}, "goal": "A home for the rules, independent of the terminal.", "alternatives": [{"option": "Create the JsonStore inside TaskService", "why_not": "Then every TaskService would use the real file, and tests would overwrite your actual to-do list.", "source": "inferred"}], "concepts": [{"term": "Dependency injection", "explain": "Passing an object the code needs (here: the store) in from outside, instead of creating it inside. It makes swapping and testing easy."}], "used_later": [{"step": "s046", "note": "tests pass in a temporary store"}]}, "index": 18}, {"id": "s020", "chapter": 3, "type": "edit", "file": "tasks/service.py", "section": "service.py", "title": "Rule 1: adding a task", "message": "Add add(): load the list, create a Task with the next number, append it, save, and return it.", "ops": [{"op": "append", "text": "\n    def add(self, title: str) -> Task:\n        tasks = self.store.load()\n        task = Task(id=len(tasks) + 1, title=title)\n        tasks.append(task)\n        self.store.save(tasks)\n        return task\n"}], "details": {"why": {"text": "Returning the new task lets the caller show its number to the user.", "source": "code"}, "goal": "The first real feature.", "how_it_works": "len(tasks) + 1 gives 1 for the first task, 2 for the second. (This has a hidden bug that appears once we can delete tasks: we fix it in step 32.)", "used_later": [{"step": "s032", "note": "fixing the id bug"}, {"step": "s052", "note": "rejecting empty titles"}]}, "index": 19}, {"id": "s021", "chapter": 3, "type": "edit", "file": "tasks/service.py", "section": "service.py", "title": "Rule 2: listing tasks", "message": "Add list_tasks(), which for now just returns everything in storage.", "ops": [{"op": "append", "text": "\n    def list_tasks(self) -> list[Task]:\n        return self.store.load()\n"}], "decision": true, "details": {"why": {"text": "The CLI should only ever talk to the service, never to storage directly, even when the service adds nothing yet.", "source": "inferred"}, "goal": "Let the CLI read tasks through the rules layer.", "alternatives": [{"option": "Name the method list", "why_not": "Inside the class body, a method called list hides Python's built-in list, and the type hint list[Task] on later methods then fails with \"'function' object is not subscriptable\". This exact error happened while this demo was being written.", "source": "conversation"}], "used_later": [{"step": "s033", "note": "adding a filter for unfinished tasks"}]}, "index": 20}, {"id": "s022", "chapter": 3, "type": "create", "file": "tasks/cli.py", "section": "cli.py", "title": "Teach the CLI two commands", "message": "Create cli.py and describe the commands the app understands: `add TITLE` and `list`. argparse turns these rules into a parser that reads what you type.", "ops": [{"op": "create", "text": "\"\"\"The command line: turns what you type into calls to TaskService.\"\"\"\n\nimport argparse\nfrom pathlib import Path\n\nfrom .service import TaskService\nfrom .storage import JsonStore\n\n\ndef build_parser() -> argparse.ArgumentParser:\n    parser = argparse.ArgumentParser(prog=\"tasks\", description=\"A tiny to-do list.\")\n    sub = parser.add_subparsers(dest=\"command\", required=True)\n\n    add = sub.add_parser(\"add\", help=\"add a task\")\n    add.add_argument(\"title\")\n\n    ls = sub.add_parser(\"list\", help=\"show tasks\")\n    return parser\n"}], "decision": true, "details": {"why": {"text": "argparse also gives us `--help` and clear error messages for free.", "source": "inferred"}, "goal": "Turn typed words into a structured request.", "how_it_works": "Each sub.add_parser(...) defines a subcommand. dest=\"command\" stores which one you used, and add.add_argument(\"title\") says `add` needs one more word. `ls` is not used yet: we add an option to it in step 38.", "alternatives": [{"option": "Read sys.argv by hand", "why_not": "You would write your own checks, error messages and help text.", "source": "inferred"}, {"option": "click / typer", "why_not": "Neater code with decorators, but they are extra packages to install (see step 7).", "source": "inferred"}], "concepts": [{"term": "Subcommand", "explain": "A command inside a command, like `git commit` or `tasks add`. Each has its own arguments."}, {"term": "Parser", "explain": "Code that reads text and turns it into structured data. Here: words you typed into an object with .command and .title."}], "used_later": [{"step": "s038"}, {"step": "s039"}]}, "index": 21}, {"id": "s023", "chapter": 3, "type": "edit", "file": "tasks/cli.py", "section": "cli.py", "title": "Connect the CLI to the service", "message": "Add main(): parse the arguments, create the store and service, then do what was asked and print the result.", "ops": [{"op": "append", "text": "\n\ndef main(argv: list[str] | None = None) -> int:\n    args = build_parser().parse_args(argv)\n    service = TaskService(JsonStore(Path(\".tasks.json\")))\n    if args.command == \"add\":\n        task = service.add(args.title)\n        print(f\"Added #{task.id}: {task.title}\")\n    elif args.command == \"list\":\n        for task in service.list_tasks():\n            print(f\"{task.id}. {task.title}\")\n    return 0\n"}], "details": {"why": {"text": "main is the one place where all the parts are created and wired together; every other file just receives what it needs.", "source": "code"}, "goal": "The first end-to-end path: typed command → service → file → printed answer.", "how_it_works": "argv=None makes argparse read the real command line; tests can pass a list instead. Returning 0 is the convention for \"success\". For now the data file is .tasks.json in the current folder.", "concepts": [{"term": "f-string", "explain": "f\"Added #{task.id}\" puts the value of task.id into the text."}, {"term": "Exit code", "explain": "A number a program hands back to the terminal when it ends: 0 means success, anything else means an error."}], "used_later": [{"step": "s042", "note": "wrapped in error handling"}, {"step": "s057", "note": "the file location becomes configurable"}]}, "index": 22}, {"id": "s024", "chapter": 3, "type": "create", "file": "tasks/__main__.py", "section": "__main__.py", "title": "Make the package runnable", "message": "Create __main__.py. Python runs this file when you type `python -m tasks`.", "ops": [{"op": "create", "text": "\"\"\"Lets you run the app with `python -m tasks`.\"\"\"\n\nimport sys\n\nfrom .cli import main\n\nsys.exit(main())\n"}], "details": {"why": {"text": "It gives us a way to run the app before it is installed as a command.", "source": "inferred"}, "goal": "A way to start the app.", "how_it_works": "sys.exit(main()) runs main and passes its return value to the terminal as the exit code.", "concepts": [{"term": "python -m", "explain": "Runs a module or package by its import name instead of its file path. For a package it runs the package's __main__.py."}], "used_later": [{"step": "s059", "note": "installing a real `tasks` command"}]}, "index": 23}, {"id": "s025", "chapter": 3, "type": "edit", "file": ".gitignore", "title": "Ignore the data file", "message": "The app now writes .tasks.json into the current folder. Add it to .gitignore so your personal tasks never end up in git.", "ops": [{"op": "append", "text": ".tasks.json\n"}], "details": {"why": {"text": "Data you create while trying the app is not part of the source code.", "source": "inferred"}, "goal": "Keep personal data out of the repository."}, "index": 24}, {"id": "s026", "chapter": 3, "type": "run", "title": "Run it for the first time", "message": "The skeleton works from end to end: add two tasks and list them.", "checkpoint": {"cmd": "python3 -m tasks add \"Buy milk\"\npython3 -m tasks add \"Walk dog\"\npython3 -m tasks list", "expect": ["Added #1: Buy milk", "2. Walk dog"]}, "details": {"why": {"text": "Running early catches wiring mistakes while there is little code to search through.", "source": "inferred"}, "goal": "Prove the four parts talk to each other.", "concepts": [{"term": "Walking skeleton", "explain": "The thinnest version of an app that works end to end. You then flesh out each part, knowing the whole still runs."}]}, "index": 25}, {"id": "s027", "chapter": 4, "type": "edit", "file": "tasks/models.py", "section": "models.py", "title": "Remember when a task was created", "message": "Add a `created` field holding the date and time the task was made. Each new Task fills it in automatically.", "ops": [{"op": "replace", "find": "from dataclasses import dataclass\n", "text": "from dataclasses import dataclass, field\nfrom datetime import datetime\n"}, {"op": "insert_after", "anchor": "    done: bool = False\n", "text": "    created: str = field(default_factory=lambda: datetime.now().isoformat(timespec=\"seconds\"))\n"}], "decision": true, "details": {"why": {"text": "A creation time is useful for sorting or showing old tasks later, and it's cheap to record now.", "source": "inferred"}, "goal": "Every task knows when it was created.", "how_it_works": "default_factory is a function called each time a Task is created; it returns the current time as text like 2026-12-11T15:30:00.", "alternatives": [{"option": "created: str = datetime.now().isoformat()", "why_not": "That runs only once, when the class is defined, so every task would get the same time.", "source": "inferred"}, {"option": "Store a datetime object", "why_not": "json cannot write datetime objects; we would have to convert in both directions anyway.", "source": "inferred"}], "concepts": [{"term": "lambda", "explain": "A tiny function written inline: lambda: x is a function with no arguments that returns x."}, {"term": "ISO 8601", "explain": "The standard date format YYYY-MM-DDTHH:MM:SS. It sorts correctly as plain text."}]}, "index": 26}, {"id": "s028", "chapter": 4, "type": "edit", "file": "tasks/models.py", "section": "models.py", "title": "Spell out the JSON format", "message": "Add to_dict(), which says exactly which fields go into the file and under which names.", "ops": [{"op": "append", "text": "\n    def to_dict(self) -> dict:\n        return {\"id\": self.id, \"title\": self.title, \"done\": self.done, \"created\": self.created}\n"}], "decision": true, "details": {"why": {"text": "The file format becomes a deliberate choice instead of a side effect of how the class looks inside.", "source": "inferred"}, "goal": "A stable, explicit file format.", "alternatives": [{"option": "Keep using t.__dict__", "why_not": "Any helper attribute added to Task later would leak into the file without anyone noticing.", "source": "inferred"}, {"option": "dataclasses.asdict(t)", "why_not": "Also works; to_dict makes the format visible in one line for beginners.", "source": "inferred"}], "used_later": [{"step": "s030"}]}, "index": 27}, {"id": "s029", "chapter": 4, "type": "edit", "file": "tasks/models.py", "section": "models.py", "title": "And read it back", "message": "Add from_dict(), the reverse of to_dict(). It is a class method, so you call it on the class itself: Task.from_dict(data).", "ops": [{"op": "append", "text": "\n    @classmethod\n    def from_dict(cls, data: dict) -> \"Task\":\n        return cls(**data)\n"}], "details": {"why": {"text": "Keeping both directions next to each other in the model means changing the format happens in one file.", "source": "inferred"}, "goal": "Convert file data into Task objects in one named place.", "how_it_works": "cls is the class (Task) itself. \"Task\" in quotes is a forward reference: the class is not finished being defined on that line yet.", "concepts": [{"term": "@classmethod", "explain": "A method that receives the class instead of an object. Often used as an alternative constructor, like from_dict."}], "used_later": [{"step": "s030"}]}, "index": 28}, {"id": "s030", "chapter": 5, "type": "edit", "file": "tasks/storage.py", "section": "storage.py", "title": "Use the explicit format", "message": "Back in storage.py, use Task.from_dict and to_dict instead of the shortcuts from the skeleton.", "ops": [{"op": "replace", "find": "[Task(**item) for item in json.load(f)]", "text": "[Task.from_dict(item) for item in json.load(f)]"}, {"op": "replace", "find": "json.dump([t.__dict__ for t in tasks], f)", "text": "json.dump([t.to_dict() for t in tasks], f)"}], "details": {"why": {"text": "Storage should not need to know how Task looks inside; it asks the model to convert itself.", "source": "inferred"}, "goal": "Storage follows the format defined in the model."}, "index": 29}, {"id": "s031", "chapter": 5, "type": "edit", "file": "tasks/storage.py", "section": "storage.py", "title": "Readable and portable files", "message": "Always use UTF-8 when reading and writing, and indent the JSON so the file is easy to read.", "ops": [{"op": "replace", "find": "with self.path.open() as f:", "text": "with self.path.open(encoding=\"utf-8\") as f:"}, {"op": "replace", "find": "        with self.path.open(\"w\") as f:\n            json.dump([t.to_dict() for t in tasks], f)\n", "text": "        with self.path.open(\"w\", encoding=\"utf-8\") as f:\n            json.dump([t.to_dict() for t in tasks], f, indent=2)\n"}], "details": {"why": {"text": "Without an explicit encoding, Windows may use a different default, and titles like \"Café ☕\" can break or come back garbled.", "source": "inferred"}, "goal": "The same file works on every computer and is readable by humans.", "concepts": [{"term": "UTF-8", "explain": "The most common way to store text as bytes. It can represent every language and emoji."}]}, "index": 30}, {"id": "s032", "chapter": 6, "type": "edit", "file": "tasks/service.py", "section": "service.py", "title": "Fix the id bug before it bites", "message": "Give a new task the highest existing number plus one, instead of the list length plus one.", "ops": [{"op": "replace", "find": "        task = Task(id=len(tasks) + 1, title=title)\n", "text": "        next_id = max((t.id for t in tasks), default=0) + 1\n        task = Task(id=next_id, title=title)\n"}], "decision": true, "details": {"why": {"text": "With tasks 1, 2, 3, deleting task 1 leaves two tasks, so len + 1 = 3 would give a second task number 3. Using the maximum never repeats a number.", "source": "inferred"}, "goal": "Task numbers are unique forever.", "how_it_works": "default=0 handles the empty list, where max() would otherwise raise an error.", "alternatives": [{"option": "Store a counter in the file", "why_not": "Also correct, but changes the file format for no benefit at this size.", "source": "inferred"}, {"option": "Random ids (UUIDs)", "why_not": "Always unique, but nobody wants to type `tasks done 3f2a9c1e`.", "source": "inferred"}], "concepts": [{"term": "Generator expression", "explain": "(t.id for t in tasks) produces values one by one without building a list; max() consumes them."}], "used_later": [{"step": "s037", "note": "removing tasks is what would have triggered the bug"}]}, "index": 31}, {"id": "s033", "chapter": 6, "type": "edit", "file": "tasks/service.py", "section": "service.py", "title": "Filter out finished tasks", "message": "Let list_tasks() optionally return only tasks that are not done yet.", "ops": [{"op": "replace", "find": "    def list_tasks(self) -> list[Task]:\n        return self.store.load()\n", "text": "    def list_tasks(self, pending_only: bool = False) -> list[Task]:\n        tasks = self.store.load()\n        if pending_only:\n            tasks = [t for t in tasks if not t.done]\n        return tasks\n"}], "details": {"why": {"text": "Filtering is a rule about tasks, so it lives in the service, not in the CLI's printing code.", "source": "inferred"}, "goal": "Support `tasks list --pending`.", "concepts": [{"term": "Default argument", "explain": "pending_only: bool = False means callers may leave it out; then it is False."}], "used_later": [{"step": "s038"}]}, "index": 32}, {"id": "s034", "chapter": 6, "type": "edit", "file": "tasks/service.py", "section": "service.py", "title": "A named error for missing tasks", "message": "Define TaskNotFound, our own kind of error for \"there is no task with that number\".", "ops": [{"op": "insert_after", "anchor": "from .storage import JsonStore\n", "text": "\n\nclass TaskNotFound(Exception):\n    pass\n"}], "decision": true, "details": {"why": {"text": "The CLI can catch exactly this error and print a friendly message, while real bugs still show up as crashes.", "source": "inferred"}, "goal": "Make \"no such task\" a clear, catchable situation.", "alternatives": [{"option": "Return None", "why_not": "Every caller must remember to check for None; forgetting leads to confusing errors far from the cause.", "source": "inferred"}, {"option": "Raise a built-in KeyError", "why_not": "It would also catch unrelated KeyErrors from bugs, hiding them.", "source": "inferred"}], "concepts": [{"term": "Exception", "explain": "An error object that stops the normal flow until some code catches it with try/except."}, {"term": "pass", "explain": "A statement that does nothing. Used where Python needs a body but we have nothing to add."}], "used_later": [{"step": "s042", "note": "the CLI catches it"}, {"step": "s050", "note": "a test checks it"}]}, "index": 33}, {"id": "s035", "chapter": 6, "type": "edit", "file": "tasks/service.py", "section": "service.py", "title": "A helper to find a task by number", "message": "Add _find(), which returns the task with the given number or raises TaskNotFound. Both upcoming features need it.", "ops": [{"op": "append", "text": "\n    @staticmethod\n    def _find(tasks: list[Task], task_id: int) -> Task:\n        for task in tasks:\n            if task.id == task_id:\n                return task\n        raise TaskNotFound(task_id)\n"}], "details": {"why": {"text": "Writing the search once avoids two copies that could drift apart.", "source": "inferred"}, "goal": "One place that turns a number into a task.", "concepts": [{"term": "@staticmethod", "explain": "A method that needs neither self nor the class: a plain function kept inside the class because it belongs there."}, {"term": "Leading underscore", "explain": "_find is a naming convention for \"internal: not meant to be called from outside this class\"."}], "used_later": [{"step": "s036"}, {"step": "s037"}]}, "index": 34}, {"id": "s036", "chapter": 6, "type": "edit", "file": "tasks/service.py", "section": "service.py", "title": "Rule 3: finishing a task", "message": "Add complete(): find the task, mark it done, save.", "ops": [{"op": "insert_before", "anchor": "    @staticmethod\n", "text": "    def complete(self, task_id: int) -> Task:\n        tasks = self.store.load()\n        task = self._find(tasks, task_id)\n        task.done = True\n        self.store.save(tasks)\n        return task\n\n"}], "details": {"why": {"text": "We change the task inside the loaded list and save that same list, so the change lands in the file.", "source": "code"}, "goal": "Support `tasks done 3`.", "used_later": [{"step": "s039"}]}, "index": 35}, {"id": "s037", "chapter": 6, "type": "edit", "file": "tasks/service.py", "section": "service.py", "title": "Rule 4: removing a task", "message": "Add remove(): find the task, take it out of the list, save.", "ops": [{"op": "insert_before", "anchor": "    @staticmethod\n", "text": "    def remove(self, task_id: int) -> Task:\n        tasks = self.store.load()\n        task = self._find(tasks, task_id)\n        tasks.remove(task)\n        self.store.save(tasks)\n        return task\n\n"}], "details": {"why": {"text": "Returning the removed task lets the CLI say which one was deleted.", "source": "code"}, "goal": "Support `tasks rm 3`.", "used_later": [{"step": "s039"}]}, "index": 36}, {"id": "s038", "chapter": 7, "type": "edit", "file": "tasks/cli.py", "section": "cli.py", "title": "A --pending option for list", "message": "Give the list command an optional flag, --pending, that hides finished tasks.", "ops": [{"op": "insert_after", "anchor": "    ls = sub.add_parser(\"list\", help=\"show tasks\")\n", "text": "    ls.add_argument(\"--pending\", action=\"store_true\", help=\"hide finished tasks\")\n"}], "details": {"why": {"text": "Options that start with -- are optional; positional words like the title are required.", "source": "inferred"}, "goal": "Expose the filter from step 33.", "concepts": [{"term": "store_true", "explain": "Makes a flag that is False unless you type it, then True. It takes no value."}]}, "index": 37}, {"id": "s039", "chapter": 7, "type": "edit", "file": "tasks/cli.py", "section": "cli.py", "title": "Commands for done and rm", "message": "Add the `done` and `rm` subcommands. Each takes a task number.", "ops": [{"op": "insert_after", "anchor": "    ls.add_argument(\"--pending\", action=\"store_true\", help=\"hide finished tasks\")\n", "text": "\n    done = sub.add_parser(\"done\", help=\"mark a task as finished\")\n    done.add_argument(\"id\", type=int)\n\n    rm = sub.add_parser(\"rm\", help=\"delete a task\")\n    rm.add_argument(\"id\", type=int)\n"}], "details": {"why": {"text": "type=int makes argparse reject `tasks done abc` with a clear message before our code runs.", "source": "inferred"}, "goal": "Every service rule now has a command.", "concepts": [{"term": "type=int", "explain": "Tells argparse to convert the typed text to a whole number, or stop with an error if it isn't one."}]}, "index": 38}, {"id": "s040", "chapter": 7, "type": "edit", "file": "tasks/cli.py", "section": "cli.py", "title": "Show which tasks are done", "message": "Print a checkbox in front of each task, [x] or [ ], and pass the --pending flag to the service.", "ops": [{"op": "replace", "find": "        for task in service.list_tasks():\n            print(f\"{task.id}. {task.title}\")\n", "text": "        for task in service.list_tasks(pending_only=args.pending):\n            mark = \"x\" if task.done else \" \"\n            print(f\"[{mark}] {task.id}. {task.title}\")\n"}], "details": {"why": {"text": "The list is only useful if you can see at a glance what is left to do.", "source": "inferred"}, "goal": "Readable list output.", "concepts": [{"term": "Conditional expression", "explain": "\"x\" if task.done else \" \" picks one of two values in a single line."}]}, "index": 39}, {"id": "s041", "chapter": 7, "type": "edit", "file": "tasks/cli.py", "section": "cli.py", "title": "Run done and rm", "message": "Handle the two new commands in main(), with a confirmation message for each.", "ops": [{"op": "insert_after", "anchor": "            print(f\"[{mark}] {task.id}. {task.title}\")\n", "text": "    elif args.command == \"done\":\n        task = service.complete(args.id)\n        print(f\"Finished #{task.id}: {task.title}\")\n    elif args.command == \"rm\":\n        task = service.remove(args.id)\n        print(f\"Removed #{task.id}: {task.title}\")\n"}], "details": {"why": {"text": "Echoing the title confirms you finished or deleted the task you meant.", "source": "inferred"}, "goal": "All four commands work."}, "index": 40}, {"id": "s042", "chapter": 7, "type": "edit", "file": "tasks/cli.py", "section": "cli.py", "title": "Friendly errors instead of crashes", "message": "Wrap the command handling in try/except. If the task number doesn't exist, print a short message and exit with code 1 instead of showing a crash. The block is only indented; the lines inside are unchanged.", "allow_large": "the try block re-indents existing lines; nothing else changes", "ops": [{"op": "replace", "find": "import argparse\n", "text": "import argparse\nimport sys\n"}, {"op": "replace", "find": "from .service import TaskService\n", "text": "from .service import TaskNotFound, TaskService\n"}, {"op": "replace", "find": "    if args.command == \"add\":\n        task = service.add(args.title)\n        print(f\"Added #{task.id}: {task.title}\")\n    elif args.command == \"list\":\n        for task in service.list_tasks(pending_only=args.pending):\n            mark = \"x\" if task.done else \" \"\n            print(f\"[{mark}] {task.id}. {task.title}\")\n    elif args.command == \"done\":\n        task = service.complete(args.id)\n        print(f\"Finished #{task.id}: {task.title}\")\n    elif args.command == \"rm\":\n        task = service.remove(args.id)\n        print(f\"Removed #{task.id}: {task.title}\")\n", "text": "    try:\n        if args.command == \"add\":\n            task = service.add(args.title)\n            print(f\"Added #{task.id}: {task.title}\")\n        elif args.command == \"list\":\n            for task in service.list_tasks(pending_only=args.pending):\n                mark = \"x\" if task.done else \" \"\n                print(f\"[{mark}] {task.id}. {task.title}\")\n        elif args.command == \"done\":\n            task = service.complete(args.id)\n            print(f\"Finished #{task.id}: {task.title}\")\n        elif args.command == \"rm\":\n            task = service.remove(args.id)\n            print(f\"Removed #{task.id}: {task.title}\")\n    except TaskNotFound as e:\n        print(f\"No task with id {e.args[0]}\", file=sys.stderr)\n        return 1\n"}], "decision": true, "details": {"why": {"text": "A Python traceback is scary and useless to someone who just mistyped a number.", "source": "inferred"}, "goal": "Expected problems produce a one-line message and a non-zero exit code.", "alternatives": [{"option": "Check the id exists before calling the service", "why_not": "Duplicates the service's rule in the CLI and costs an extra file read.", "source": "inferred"}, {"option": "Catch every Exception", "why_not": "Would hide real bugs behind a vague message.", "source": "inferred"}], "concepts": [{"term": "try / except", "explain": "Runs the try block; if an error of the named type is raised inside it, the except block runs instead of crashing."}, {"term": "stderr", "explain": "The terminal's error channel. Messages there are not mixed into normal output when it is saved or piped to another program."}], "used_later": [{"step": "s054", "note": "a second except for invalid input"}]}, "index": 41}, {"id": "s043", "chapter": 7, "type": "run", "title": "Try every command", "message": "Add two tasks, finish one, list them, and try to remove a task that doesn't exist. The last command fails politely with exit code 1.", "checkpoint": {"cmd": "python3 -m tasks add \"Buy milk\"\npython3 -m tasks add \"Walk dog\"\npython3 -m tasks done 1\npython3 -m tasks list\npython3 -m tasks rm 7", "expect": ["Finished #1: Buy milk", "[x] 1. Buy milk", "[ ] 2. Walk dog", "No task with id 7"], "exit": 1}, "details": {"goal": "See the whole command set working together.", "why": {"text": "Trying the unhappy path (a wrong number) is as important as the happy one.", "source": "inferred"}}, "index": 42}, {"id": "s044", "chapter": 8, "type": "concept", "title": "Why automated tests?", "message": "So far we checked the app by typing commands. A test is a small program that does this checking for us in a fraction of a second, every time we change something.", "decision": true, "details": {"why": {"text": "The service is where bugs would hurt most (lost or duplicated tasks), and because it gets its store passed in, it is easy to test with a throwaway file.", "source": "code"}, "goal": "Understand what we are about to write and why we test the service.", "alternatives": [{"option": "pytest", "why_not": "Shorter test code and better messages, but it must be installed. unittest ships with Python.", "source": "inferred"}, {"option": "Test through the CLI (run commands, compare output)", "why_not": "Slower and breaks whenever we change a printed message. Testing the service checks the rules directly.", "source": "inferred"}], "concepts": [{"term": "Unit test", "explain": "A test of one small piece of code (here: TaskService) in isolation from the rest."}, {"term": "Regression", "explain": "A bug in something that used to work, usually caused by a later change. Tests catch regressions."}]}, "index": 43}, {"id": "s045", "chapter": 8, "type": "create", "file": "tests/__init__.py", "title": "A package for tests", "message": "Create a tests folder with an empty __init__.py, so the test runner can find and import our test files.", "ops": [{"op": "create", "text": ""}], "details": {"why": {"text": "`python -m unittest` only searches folders that are packages.", "source": "inferred"}, "goal": "Tests live apart from the app's code."}, "index": 44}, {"id": "s046", "chapter": 8, "type": "create", "file": "tests/test_service.py", "title": "A fresh, temporary store for every test", "message": "Create test_service.py. setUp runs before each test and gives it a service with its own empty file in a temporary folder; tearDown deletes that folder afterwards.", "ops": [{"op": "create", "text": "import tempfile\nimport unittest\nfrom pathlib import Path\n\nfrom tasks.service import TaskNotFound, TaskService\nfrom tasks.storage import JsonStore\n\n\nclass TaskServiceTest(unittest.TestCase):\n    def setUp(self):\n        self.tmp = tempfile.TemporaryDirectory()\n        self.service = TaskService(JsonStore(Path(self.tmp.name) / \"tasks.json\"))\n\n    def tearDown(self):\n        self.tmp.cleanup()\n"}], "details": {"why": {"text": "Tests must never touch your real to-do list, and must not affect each other.", "source": "inferred"}, "goal": "Every test starts from a clean slate.", "how_it_works": "This is where passing the store into TaskService (step 19) pays off: we simply hand it a store that points to a temporary file.", "concepts": [{"term": "setUp / tearDown", "explain": "Methods unittest runs before and after every single test method."}, {"term": "Temporary directory", "explain": "A folder the operating system creates in a scratch location; cleanup() deletes it."}]}, "index": 45}, {"id": "s047", "chapter": 8, "type": "test", "file": "tests/test_service.py", "title": "Test: ids go up", "message": "The first task gets number 1, the second number 2.", "ops": [{"op": "append", "text": "\n    def test_add_gives_increasing_ids(self):\n        first = self.service.add(\"Buy milk\")\n        second = self.service.add(\"Walk dog\")\n        self.assertEqual((first.id, second.id), (1, 2))\n"}], "details": {"why": {"text": "Numbering is what users type in `done` and `rm`, so it must be predictable.", "source": "inferred"}, "goal": "Lock in the numbering rule.", "concepts": [{"term": "assertEqual", "explain": "Fails the test, showing both values, if they are not equal."}]}, "index": 46}, {"id": "s048", "chapter": 8, "type": "test", "file": "tests/test_service.py", "title": "Test: tasks survive a restart", "message": "Add a task, then create a brand new service on the same file, as if the app had been closed and opened again. The task must still be there.", "ops": [{"op": "append", "text": "\n    def test_tasks_survive_a_restart(self):\n        self.service.add(\"Buy milk\")\n        reopened = TaskService(JsonStore(self.service.store.path))\n        self.assertEqual([t.title for t in reopened.list_tasks()], [\"Buy milk\"])\n"}], "details": {"why": {"text": "This checks storage and the model's JSON format together, end to end.", "source": "inferred"}, "goal": "Prove persistence works."}, "index": 47}, {"id": "s049", "chapter": 8, "type": "test", "file": "tests/test_service.py", "title": "Test: finishing and filtering", "message": "Finish task 1 and check that the pending list only contains task 2.", "ops": [{"op": "append", "text": "\n    def test_complete_and_filter_pending(self):\n        self.service.add(\"Buy milk\")\n        self.service.add(\"Walk dog\")\n        self.service.complete(1)\n        self.assertEqual([t.title for t in self.service.list_tasks(pending_only=True)], [\"Walk dog\"])\n"}], "details": {"why": {"text": "One test covering two rules that only make sense together.", "source": "inferred"}, "goal": "Check complete() and the pending filter."}, "index": 48}, {"id": "s050", "chapter": 8, "type": "test", "file": "tests/test_service.py", "title": "Test: unknown numbers raise TaskNotFound", "message": "Finishing a task that doesn't exist must raise our own error, not crash some other way.", "ops": [{"op": "append", "text": "\n    def test_unknown_id_raises(self):\n        with self.assertRaises(TaskNotFound):\n            self.service.complete(99)\n"}], "details": {"why": {"text": "The CLI relies on exactly this error type to print its friendly message (step 42).", "source": "code"}, "goal": "Protect the contract between service and CLI.", "concepts": [{"term": "assertRaises", "explain": "Used with `with`: the test passes only if the code inside raises that error."}]}, "index": 49}, {"id": "s051", "chapter": 8, "type": "run", "title": "Run the tests", "message": "Run all tests with one command. Four dots and OK mean every check passed.", "checkpoint": {"cmd": "python3 -m unittest -v", "expect": ["Ran 4 tests", "OK"]}, "details": {"why": {"text": "From now on, run this after every change.", "source": "inferred"}, "goal": "A green test run.", "concepts": [{"term": "Test discovery", "explain": "unittest finds files named test*.py in packages and runs every method whose name starts with test."}]}, "index": 50}, {"id": "s052", "chapter": 9, "type": "edit", "file": "tasks/service.py", "section": "Input validation", "title": "Reject empty titles", "message": "Returning to service.py: trim spaces from the title, and refuse to add a task whose title is empty.", "ops": [{"op": "insert_after", "anchor": "    def add(self, title: str) -> Task:\n", "text": "        title = title.strip()\n        if not title:\n            raise ValueError(\"title must not be empty\")\n"}], "details": {"why": {"text": "`tasks add \"  \"` would otherwise create an invisible task you can't recognise in the list.", "source": "inferred"}, "goal": "Only meaningful tasks get stored.", "concepts": [{"term": "ValueError", "explain": "Python's built-in error for \"right type, wrong value\", a good fit for an empty title."}], "used_later": [{"step": "s053"}, {"step": "s054"}]}, "index": 51}, {"id": "s053", "chapter": 9, "type": "test", "file": "tests/test_service.py", "section": "Input validation", "title": "Test the new rule", "message": "Every new rule gets a test: a title of only spaces must be rejected.", "ops": [{"op": "append", "text": "\n    def test_empty_title_is_rejected(self):\n        with self.assertRaises(ValueError):\n            self.service.add(\"   \")\n"}], "details": {"why": {"text": "Writing the test right after the rule documents why the rule exists.", "source": "inferred"}, "goal": "Keep the validation from silently disappearing later."}, "index": 52}, {"id": "s054", "chapter": 9, "type": "edit", "file": "tasks/cli.py", "section": "Input validation", "title": "Show the validation error nicely", "message": "Back in cli.py, catch ValueError the same way as TaskNotFound: print the reason and exit with code 1.", "ops": [{"op": "insert_after", "anchor": "        return 1\n", "text": "    except ValueError as e:\n        print(f\"Error: {e}\", file=sys.stderr)\n        return 1\n"}], "details": {"why": {"text": "The service says what is wrong; the CLI decides how to show it.", "source": "inferred"}, "goal": "A clear message for invalid input."}, "index": 53}, {"id": "s055", "chapter": 9, "type": "edit", "file": "tasks/storage.py", "section": "Configuration", "title": "Choose where tasks are stored", "message": "Store tasks in your home folder by default, so `tasks` works the same from any folder. The TASKS_FILE environment variable can point somewhere else.", "ops": [{"op": "insert_after", "anchor": "import json\n", "text": "import os\n"}, {"op": "insert_after", "anchor": "from .models import Task\n", "text": "\nDEFAULT_PATH = Path.home() / \".tasks.json\"\n\n\ndef default_path() -> Path:\n    return Path(os.environ.get(\"TASKS_FILE\", DEFAULT_PATH))\n"}], "decision": true, "details": {"why": {"text": "With a file in the current folder, running the app in a different folder showed a different, empty list.", "source": "inferred"}, "goal": "One list per user, configurable without changing code.", "alternatives": [{"option": "A --file option on every command", "why_not": "You would have to type it every time. An environment variable is set once.", "source": "inferred"}, {"option": "A config file", "why_not": "Overkill for a single setting.", "source": "inferred"}], "concepts": [{"term": "Environment variable", "explain": "A named setting the terminal passes to every program it starts, e.g. TASKS_FILE=/tmp/t.json. Programs read them with os.environ."}, {"term": "Home folder", "explain": "Your personal folder (/home/you or C:\\Users\\you). Path.home() finds it on any system."}], "used_later": [{"step": "s056"}, {"step": "s057"}]}, "index": 54}, {"id": "s056", "chapter": 9, "type": "edit", "file": "tasks/storage.py", "section": "Configuration", "title": "Make the path optional", "message": "JsonStore() without a path now uses the default; tests still pass their own temporary path.", "ops": [{"op": "replace", "find": "    def __init__(self, path: Path):\n        self.path = Path(path)\n", "text": "    def __init__(self, path: Path | None = None):\n        self.path = Path(path) if path else default_path()\n"}], "details": {"why": {"text": "Callers that don't care get the sensible default; callers that do (tests) stay in control.", "source": "code"}, "goal": "A convenient default without losing testability.", "concepts": [{"term": "Path | None", "explain": "A type hint meaning \"a Path, or None (nothing)\". This syntax needs Python 3.10+."}]}, "index": 55}, {"id": "s057", "chapter": 9, "type": "edit", "file": "tasks/cli.py", "section": "Configuration", "title": "Let storage pick the file", "message": "In cli.py, create JsonStore() without a path, and remove the import we no longer need.", "ops": [{"op": "replace", "find": "    service = TaskService(JsonStore(Path(\".tasks.json\")))\n", "text": "    service = TaskService(JsonStore())\n"}, {"op": "delete", "find": "from pathlib import Path\n"}], "details": {"why": {"text": "Choosing the file is a storage decision, so the CLI shouldn't know about it.", "source": "inferred"}, "goal": "The CLI only wires the parts together."}, "index": 56}, {"id": "s058", "chapter": 9, "type": "edit", "file": "tasks/storage.py", "section": "Safety", "title": "Never leave a half-written file", "message": "Write to a temporary file first, then swap it in place of the real one in a single step. If the computer crashes mid-write, your old list is still intact.", "ops": [{"op": "replace", "find": "        with self.path.open(\"w\", encoding=\"utf-8\") as f:\n", "text": "        tmp = self.path.with_suffix(\".tmp\")\n        with tmp.open(\"w\", encoding=\"utf-8\") as f:\n"}, {"op": "insert_after", "anchor": "            json.dump([t.to_dict() for t in tasks], f, indent=2)\n", "text": "        tmp.replace(self.path)\n"}], "decision": true, "details": {"why": {"text": "Opening with \"w\" empties the file immediately; a crash before json.dump finishes would lose every task.", "source": "inferred"}, "goal": "Saving either fully succeeds or changes nothing.", "alternatives": [{"option": "Write directly (as before)", "why_not": "Simple, but a crash or full disk at the wrong moment destroys the list.", "source": "inferred"}, {"option": "File locking", "why_not": "Protects against two programs writing at once, which a personal to-do list doesn't need.", "source": "inferred"}], "concepts": [{"term": "Atomic write", "explain": "A change that happens completely or not at all. Renaming a file over another is atomic on common file systems."}]}, "index": 57}, {"id": "s059", "chapter": 9, "type": "edit", "file": "pyproject.toml", "section": "Packaging", "title": "Install it as a real command", "message": "Declare a `tasks` command in pyproject.toml. After `pip install -e .` you can type `tasks list` instead of `python -m tasks list`.", "ops": [{"op": "append", "text": "\n[project.scripts]\ntasks = \"tasks.cli:main\"\n"}], "command": {"cmd": "pip install -e .\ntasks list", "output": "[ ] 1. Buy milk", "label": "On your machine (not run by the replay)"}, "details": {"why": {"text": "A short command is what makes a CLI pleasant to use every day.", "source": "inferred"}, "goal": "A `tasks` command on your PATH.", "how_it_works": "\"tasks.cli:main\" means: import tasks.cli and call its main function. pip creates a small launcher script for it.", "concepts": [{"term": "Entry point (console script)", "explain": "A command that pip creates when installing a package; it calls a Python function you name."}, {"term": "pip install -e .", "explain": "Installs the project in the current folder in editable mode: code changes take effect without reinstalling."}]}, "index": 58}, {"id": "s060", "chapter": 9, "type": "edit", "file": "README.md", "section": "Packaging", "title": "Document how to use it", "message": "Finish the README with example commands and where the data lives.", "ops": [{"op": "append", "text": "\n    python -m tasks add \"Buy milk\"\n    python -m tasks list\n    python -m tasks done 1\n\nTasks are stored in `~/.tasks.json`; set `TASKS_FILE` to use another file.\n"}], "details": {"why": {"text": "The storage location and TASKS_FILE are invisible unless written down.", "source": "inferred"}, "goal": "A newcomer can use the app from the README alone."}, "index": 59}, {"id": "s061", "chapter": 9, "type": "run", "title": "Check the finished app", "message": "Use a custom file via TASKS_FILE, see an empty title rejected, look inside the JSON file, and run the full test suite.", "checkpoint": {"cmd": "TASKS_FILE=./my-tasks.json python3 -m tasks add \"  \"\nTASKS_FILE=./my-tasks.json python3 -m tasks add \"Read a book\"\ncat my-tasks.json\npython3 -m unittest", "expect": ["Error: title must not be empty", "Added #1: Read a book", "\"title\": \"Read a book\"", "Ran 5 tests", "OK"]}, "details": {"why": {"text": "Exercises every second-pass feature at once.", "source": "inferred"}, "goal": "Confidence that the final version works."}, "index": 60}, {"id": "s062", "chapter": 10, "type": "recap", "title": "The whole app on one page", "message": "Each part of the first diagram is now a file with one job. Hover any box to recall what it does.", "diagram": {"add_nodes": [{"id": "cli", "sub": "tasks/cli.py"}, {"id": "service", "sub": "tasks/service.py"}, {"id": "storage", "sub": "tasks/storage.py"}, {"id": "task", "sub": "tasks/models.py"}, {"id": "file", "sub": "~/.tasks.json or $TASKS_FILE"}], "highlight": ["cli", "service", "storage", "task"]}, "bullets": ["models.py: what a task is (Task) and its JSON format", "storage.py: where tasks live and how they are saved safely (JsonStore)", "service.py: the rules (TaskService, TaskNotFound)", "cli.py: commands, output and friendly errors (main)", "tests/: five tests guarding the rules"], "details": {"goal": "Connect the big picture to the real files.", "why": {"text": "The order we built in (data, then storage, rules, interface) follows the dependencies: each file only uses files built before it.", "source": "code"}}, "index": 61}, {"id": "s063", "chapter": 10, "type": "recap", "title": "Where to go next", "message": "Open the Architecture tab to see every file, class and function and how they connect. Then try extending the app yourself.", "bullets": ["Add a due date: a new field in Task, an option in cli.py, and a test", "Sort the list: unfinished first, then by creation time", "Swap JsonStore for an SQLite store: only storage.py should change", "Colour the output: green for done, using ANSI escape codes"], "details": {"goal": "Practise by changing one layer at a time.", "why": {"text": "Each idea touches a different part, which shows how the separation from step 4 pays off.", "source": "inferred"}}, "index": 62}], "arch": {"nodes": [{"id": "dir:.", "kind": "folder", "name": "(project root)", "path": ".", "parent": null, "explain": "The project root: configuration (pyproject.toml, .gitignore) and the README. No app code lives here.", "explain_source": "author", "introduced": 10}, {"id": "dir:tasks", "kind": "folder", "name": "tasks", "path": "tasks", "parent": "dir:.", "explain": "The Python package with all the app's code. Each file is one layer: model, storage, rules, command line.", "role": "the app", "explain_source": "author", "introduced": 13}, {"id": "dir:tests", "kind": "folder", "name": "tests", "path": "tests", "parent": "dir:.", "explain": "Unit tests. They import the package like any other code would and check the rules in TaskService.", "role": "automated checks", "explain_source": "author", "introduced": 44}, {"id": "file:.gitignore", "kind": "file", "name": ".gitignore", "path": ".gitignore", "parent": "dir:.", "lang": "other", "test": false, "lines": 3, "explain": "Files git should not track: Python caches and the local data file.", "explain_source": "author", "code": false, "introduced": 10}, {"id": "file:README.md", "kind": "file", "name": "README.md", "path": "README.md", "parent": "dir:.", "lang": "markdown", "test": false, "lines": 9, "explain": "How to use the app.", "explain_source": "author", "code": false, "introduced": 12}, {"id": "file:pyproject.toml", "kind": "file", "name": "pyproject.toml", "path": "pyproject.toml", "parent": "dir:.", "lang": "toml", "test": false, "lines": 8, "explain": "Project settings: name, version, required Python, and the `tasks` command that pip installs.", "explain_source": "author", "code": false, "introduced": 11}, {"id": "file:tasks/__init__.py", "kind": "file", "name": "__init__.py", "path": "tasks/__init__.py", "parent": "dir:tasks", "lang": "python", "test": false, "lines": 3, "explain": "Marks tasks/ as a package and records the version number.", "explain_source": "author", "code": true, "introduced": 13}, {"id": "file:tasks/__main__.py", "kind": "file", "name": "__main__.py", "path": "tasks/__main__.py", "parent": "dir:tasks", "lang": "python", "test": false, "lines": 7, "explain": "Runs when you type `python -m tasks`. It just calls cli.main() and passes the result on as the exit code.", "role": "start button", "explain_source": "author", "code": true, "introduced": 23}, {"id": "file:tasks/cli.py", "kind": "file", "name": "cli.py", "path": "tasks/cli.py", "parent": "dir:tasks", "lang": "python", "test": false, "lines": 51, "explain": "The command line interface: defines the commands (add, list, done, rm), calls the service and prints results or friendly errors.", "role": "talks to you", "explain_source": "author", "code": true, "introduced": 21}, {"id": "sym:tasks/cli.py::build_parser", "kind": "function", "name": "build_parser", "qualname": "build_parser", "path": "tasks/cli.py", "parent": "file:tasks/cli.py", "line": 10, "signature": "def build_parser() -> argparse.ArgumentParser:", "doc": "", "test": false, "explain": "Describes every command and option for argparse, and returns the parser. Kept separate from main() so it can be inspected or tested on its own.", "explain_source": "author", "introduced": 21}, {"id": "sym:tasks/cli.py::main", "kind": "function", "name": "main", "qualname": "main", "path": "tasks/cli.py", "parent": "file:tasks/cli.py", "line": 28, "signature": "def main(argv: list[str] | None = None) -> int:", "doc": "", "test": false, "explain": "The app's entry point: parses the arguments, creates JsonStore and TaskService, runs the requested command, and turns expected errors into exit code 1.", "explain_source": "author", "introduced": 22}, {"id": "file:tasks/models.py", "kind": "file", "name": "models.py", "path": "tasks/models.py", "parent": "dir:tasks", "lang": "python", "test": false, "lines": 19, "explain": "Defines Task, the one data type the whole app passes around, plus its JSON format.", "role": "the data", "explain_source": "author", "code": true, "introduced": 14}, {"id": "sym:tasks/models.py::Task", "kind": "class", "name": "Task", "qualname": "Task", "path": "tasks/models.py", "parent": "file:tasks/models.py", "line": 8, "signature": "class Task:", "doc": "", "test": false, "explain": "One to-do item: id, title, done, created. A dataclass, so Python writes its constructor for us.", "explain_source": "author", "introduced": 14}, {"id": "sym:tasks/models.py::Task.to_dict", "kind": "method", "name": "to_dict", "qualname": "Task.to_dict", "path": "tasks/models.py", "parent": "sym:tasks/models.py::Task", "line": 14, "signature": "def to_dict(self) -> dict:", "doc": "", "test": false, "explain": "Task → dictionary for JSON. Defines exactly what is saved.", "explain_source": "author", "introduced": 27}, {"id": "sym:tasks/models.py::Task.from_dict", "kind": "method", "name": "from_dict", "qualname": "Task.from_dict", "path": "tasks/models.py", "parent": "sym:tasks/models.py::Task", "line": 18, "signature": "def from_dict(cls, data: dict) -> \"Task\":", "doc": "", "test": false, "explain": "Dictionary from JSON → Task. The reverse of to_dict.", "explain_source": "author", "introduced": 28}, {"id": "file:tasks/service.py", "kind": "file", "name": "service.py", "path": "tasks/service.py", "parent": "dir:tasks", "lang": "python", "test": false, "lines": 51, "explain": "The app's rules: numbering, validation, finishing and removing. Knows nothing about the terminal or file formats.", "role": "the rules", "explain_source": "author", "code": true, "introduced": 18}, {"id": "sym:tasks/service.py::TaskNotFound", "kind": "class", "name": "TaskNotFound", "qualname": "TaskNotFound", "path": "tasks/service.py", "parent": "file:tasks/service.py", "line": 7, "signature": "class TaskNotFound(Exception):", "doc": "", "test": false, "explain": "Raised when a task number doesn't exist. The CLI catches it and prints a short message.", "explain_source": "author", "introduced": 33}, {"id": "sym:tasks/service.py::TaskService", "kind": "class", "name": "TaskService", "qualname": "TaskService", "path": "tasks/service.py", "parent": "file:tasks/service.py", "line": 11, "signature": "class TaskService:", "doc": "", "test": false, "explain": "The rules of the app. Receives its store from outside, which is what makes it easy to test.", "explain_source": "author", "introduced": 18}, {"id": "sym:tasks/service.py::TaskService.__init__", "kind": "method", "name": "__init__", "qualname": "TaskService.__init__", "path": "tasks/service.py", "parent": "sym:tasks/service.py::TaskService", "line": 12, "signature": "def __init__(self, store: JsonStore):", "doc": "", "test": false, "explain": "Keeps the store it was given.", "explain_source": "author", "introduced": 18}, {"id": "sym:tasks/service.py::TaskService.add", "kind": "method", "name": "add", "qualname": "TaskService.add", "path": "tasks/service.py", "parent": "sym:tasks/service.py::TaskService", "line": 15, "signature": "def add(self, title: str) -> Task:", "doc": "", "test": false, "explain": "Validates the title, gives the task the next free number, saves it.", "explain_source": "author", "introduced": 19}, {"id": "sym:tasks/service.py::TaskService.list_tasks", "kind": "method", "name": "list_tasks", "qualname": "TaskService.list_tasks", "path": "tasks/service.py", "parent": "sym:tasks/service.py::TaskService", "line": 26, "signature": "def list_tasks(self, pending_only: bool = False) -> list[Task]:", "doc": "", "test": false, "explain": "Returns all tasks, or only unfinished ones.", "explain_source": "author", "introduced": 20}, {"id": "sym:tasks/service.py::TaskService.complete", "kind": "method", "name": "complete", "qualname": "TaskService.complete", "path": "tasks/service.py", "parent": "sym:tasks/service.py::TaskService", "line": 32, "signature": "def complete(self, task_id: int) -> Task:", "doc": "", "test": false, "explain": "Marks a task as done and saves.", "explain_source": "author", "introduced": 35}, {"id": "sym:tasks/service.py::TaskService.remove", "kind": "method", "name": "remove", "qualname": "TaskService.remove", "path": "tasks/service.py", "parent": "sym:tasks/service.py::TaskService", "line": 39, "signature": "def remove(self, task_id: int) -> Task:", "doc": "", "test": false, "explain": "Deletes a task and saves.", "explain_source": "author", "introduced": 36}, {"id": "sym:tasks/service.py::TaskService._find", "kind": "method", "name": "_find", "qualname": "TaskService._find", "path": "tasks/service.py", "parent": "sym:tasks/service.py::TaskService", "line": 47, "signature": "def _find(tasks: list[Task], task_id: int) -> Task:", "doc": "", "test": false, "explain": "Internal helper: finds a task by number or raises TaskNotFound.", "explain_source": "author", "introduced": 34}, {"id": "file:tasks/storage.py", "kind": "file", "name": "storage.py", "path": "tasks/storage.py", "parent": "dir:tasks", "lang": "python", "test": false, "lines": 30, "explain": "The only file that touches the disk. Chooses the data file (home folder or $TASKS_FILE) and loads/saves the list safely.", "role": "the memory", "explain_source": "author", "code": true, "introduced": 15}, {"id": "sym:tasks/storage.py::default_path", "kind": "function", "name": "default_path", "qualname": "default_path", "path": "tasks/storage.py", "parent": "file:tasks/storage.py", "line": 12, "signature": "def default_path() -> Path:", "doc": "", "test": false, "explain": "Where tasks are stored: $TASKS_FILE if set, otherwise ~/.tasks.json.", "explain_source": "author", "introduced": 54}, {"id": "sym:tasks/storage.py::JsonStore", "kind": "class", "name": "JsonStore", "qualname": "JsonStore", "path": "tasks/storage.py", "parent": "file:tasks/storage.py", "line": 16, "signature": "class JsonStore:", "doc": "", "test": false, "explain": "Loads and saves the whole task list as one JSON file.", "explain_source": "author", "introduced": 15}, {"id": "sym:tasks/storage.py::JsonStore.__init__", "kind": "method", "name": "__init__", "qualname": "JsonStore.__init__", "path": "tasks/storage.py", "parent": "sym:tasks/storage.py::JsonStore", "line": 17, "signature": "def __init__(self, path: Path | None = None):", "doc": "", "test": false, "explain": "Remembers the file path; uses default_path() when none is given.", "explain_source": "author", "introduced": 15}, {"id": "sym:tasks/storage.py::JsonStore.load", "kind": "method", "name": "load", "qualname": "JsonStore.load", "path": "tasks/storage.py", "parent": "sym:tasks/storage.py::JsonStore", "line": 20, "signature": "def load(self) -> list[Task]:", "doc": "", "test": false, "explain": "Reads the file into Task objects; returns an empty list if the file doesn't exist yet.", "explain_source": "author", "introduced": 16}, {"id": "sym:tasks/storage.py::JsonStore.save", "kind": "method", "name": "save", "qualname": "JsonStore.save", "path": "tasks/storage.py", "parent": "sym:tasks/storage.py::JsonStore", "line": 26, "signature": "def save(self, tasks: list[Task]) -> None:", "doc": "", "test": false, "explain": "Writes to a temporary file, then swaps it in, so a crash never leaves a half-written list.", "explain_source": "author", "introduced": 17}, {"id": "file:tests/__init__.py", "kind": "file", "name": "__init__.py", "path": "tests/__init__.py", "parent": "dir:tests", "lang": "python", "test": true, "lines": 0, "explain": "Empty file that makes tests/ a package, so `python -m unittest` finds the tests.", "explain_source": "author", "code": true, "introduced": 44}, {"id": "file:tests/test_service.py", "kind": "file", "name": "test_service.py", "path": "tests/test_service.py", "parent": "dir:tests", "lang": "python", "test": true, "lines": 39, "explain": "Five tests for TaskService, each with its own temporary data file.", "explain_source": "author", "code": true, "introduced": 45}, {"id": "sym:tests/test_service.py::TaskServiceTest", "kind": "class", "name": "TaskServiceTest", "qualname": "TaskServiceTest", "path": "tests/test_service.py", "parent": "file:tests/test_service.py", "line": 9, "signature": "class TaskServiceTest(unittest.TestCase):", "doc": "", "test": true, "explain": "The test case: a fresh service with a temporary file for every test.", "explain_source": "author", "introduced": 45}, {"id": "sym:tests/test_service.py::TaskServiceTest.setUp", "kind": "method", "name": "setUp", "qualname": "TaskServiceTest.setUp", "path": "tests/test_service.py", "parent": "sym:tests/test_service.py::TaskServiceTest", "line": 10, "signature": "def setUp(self):", "doc": "", "test": true, "explain": "Runs before each test: creates a temporary folder and a service that stores tasks there.", "explain_source": "author", "introduced": 45}, {"id": "sym:tests/test_service.py::TaskServiceTest.tearDown", "kind": "method", "name": "tearDown", "qualname": "TaskServiceTest.tearDown", "path": "tests/test_service.py", "parent": "sym:tests/test_service.py::TaskServiceTest", "line": 14, "signature": "def tearDown(self):", "doc": "", "test": true, "explain": "Runs after each test: deletes the temporary folder.", "explain_source": "author", "introduced": 45}, {"id": "sym:tests/test_service.py::TaskServiceTest.test_add_gives_increasing_ids", "kind": "method", "name": "test_add_gives_increasing_ids", "qualname": "TaskServiceTest.test_add_gives_increasing_ids", "path": "tests/test_service.py", "parent": "sym:tests/test_service.py::TaskServiceTest", "line": 17, "signature": "def test_add_gives_increasing_ids(self):", "doc": "", "test": true, "introduced": 46}, {"id": "sym:tests/test_service.py::TaskServiceTest.test_tasks_survive_a_restart", "kind": "method", "name": "test_tasks_survive_a_restart", "qualname": "TaskServiceTest.test_tasks_survive_a_restart", "path": "tests/test_service.py", "parent": "sym:tests/test_service.py::TaskServiceTest", "line": 22, "signature": "def test_tasks_survive_a_restart(self):", "doc": "", "test": true, "introduced": 47}, {"id": "sym:tests/test_service.py::TaskServiceTest.test_complete_and_filter_pending", "kind": "method", "name": "test_complete_and_filter_pending", "qualname": "TaskServiceTest.test_complete_and_filter_pending", "path": "tests/test_service.py", "parent": "sym:tests/test_service.py::TaskServiceTest", "line": 27, "signature": "def test_complete_and_filter_pending(self):", "doc": "", "test": true, "introduced": 48}, {"id": "sym:tests/test_service.py::TaskServiceTest.test_unknown_id_raises", "kind": "method", "name": "test_unknown_id_raises", "qualname": "TaskServiceTest.test_unknown_id_raises", "path": "tests/test_service.py", "parent": "sym:tests/test_service.py::TaskServiceTest", "line": 33, "signature": "def test_unknown_id_raises(self):", "doc": "", "test": true, "introduced": 49}, {"id": "sym:tests/test_service.py::TaskServiceTest.test_empty_title_is_rejected", "kind": "method", "name": "test_empty_title_is_rejected", "qualname": "TaskServiceTest.test_empty_title_is_rejected", "path": "tests/test_service.py", "parent": "sym:tests/test_service.py::TaskServiceTest", "line": 37, "signature": "def test_empty_title_is_rejected(self):", "doc": "", "test": true, "introduced": 52}], "edges": [{"from": "file:tasks/__main__.py", "to": "file:tasks/cli.py", "kind": "imports", "heuristic": false, "explain": "Imports main so `python -m tasks` can start the app.", "introduced": 23}, {"from": "file:tasks/__main__.py", "to": "sym:tasks/cli.py::main", "kind": "calls", "heuristic": false, "introduced": 23}, {"from": "file:tasks/cli.py", "to": "file:tasks/service.py", "kind": "imports", "heuristic": false, "explain": "The CLI turns commands into service calls and catches TaskNotFound.", "introduced": 21}, {"from": "file:tasks/cli.py", "to": "file:tasks/storage.py", "kind": "imports", "heuristic": false, "explain": "main() creates the JsonStore and hands it to the service: the one place where the parts are wired together.", "introduced": 21}, {"from": "sym:tasks/cli.py::main", "to": "sym:tasks/service.py::TaskService.list_tasks", "kind": "calls", "heuristic": true, "introduced": 22}, {"from": "sym:tasks/cli.py::main", "to": "sym:tasks/service.py::TaskService.add", "kind": "calls", "heuristic": true, "introduced": 22}, {"from": "sym:tasks/cli.py::main", "to": "sym:tasks/service.py::TaskService.complete", "kind": "calls", "heuristic": true, "introduced": 35}, {"from": "sym:tasks/cli.py::main", "to": "sym:tasks/service.py::TaskService.remove", "kind": "calls", "heuristic": true, "introduced": 36}, {"from": "sym:tasks/cli.py::main", "to": "sym:tasks/cli.py::build_parser", "kind": "calls", "heuristic": false, "introduced": 22}, {"from": "sym:tasks/cli.py::main", "to": "sym:tasks/service.py::TaskNotFound", "kind": "uses", "heuristic": false, "introduced": 33}, {"from": "sym:tasks/cli.py::main", "to": "sym:tasks/service.py::TaskService", "kind": "uses", "heuristic": false, "introduced": 22}, {"from": "sym:tasks/cli.py::main", "to": "sym:tasks/storage.py::JsonStore", "kind": "uses", "heuristic": false, "introduced": 22}, {"from": "file:tasks/service.py", "to": "file:tasks/models.py", "kind": "imports", "heuristic": false, "explain": "The service creates Task objects.", "introduced": 18}, {"from": "file:tasks/service.py", "to": "file:tasks/storage.py", "kind": "imports", "heuristic": false, "explain": "Only for the JsonStore type hint: the service receives a store, it never creates one.", "introduced": 18}, {"from": "sym:tasks/service.py::TaskService.add", "to": "sym:tasks/storage.py::JsonStore.load", "kind": "calls", "heuristic": true, "introduced": 19}, {"from": "sym:tasks/service.py::TaskService.add", "to": "sym:tasks/storage.py::JsonStore.save", "kind": "calls", "heuristic": true, "introduced": 19}, {"from": "sym:tasks/service.py::TaskService.list_tasks", "to": "sym:tasks/storage.py::JsonStore.load", "kind": "calls", "heuristic": true, "introduced": 20}, {"from": "sym:tasks/service.py::TaskService.complete", "to": "sym:tasks/storage.py::JsonStore.load", "kind": "calls", "heuristic": true, "introduced": 35}, {"from": "sym:tasks/service.py::TaskService.complete", "to": "sym:tasks/storage.py::JsonStore.save", "kind": "calls", "heuristic": true, "introduced": 35}, {"from": "sym:tasks/service.py::TaskService.remove", "to": "sym:tasks/storage.py::JsonStore.load", "kind": "calls", "heuristic": true, "introduced": 36}, {"from": "sym:tasks/service.py::TaskService.remove", "to": "sym:tasks/storage.py::JsonStore.save", "kind": "calls", "heuristic": true, "introduced": 36}, {"from": "sym:tasks/service.py::TaskService.__init__", "to": "sym:tasks/storage.py::JsonStore", "kind": "uses", "heuristic": false, "introduced": 18}, {"from": "sym:tasks/service.py::TaskService.add", "to": "sym:tasks/models.py::Task", "kind": "uses", "heuristic": false, "introduced": 19}, {"from": "sym:tasks/service.py::TaskService.list_tasks", "to": "sym:tasks/models.py::Task", "kind": "uses", "heuristic": false, "introduced": 20}, {"from": "sym:tasks/service.py::TaskService.complete", "to": "sym:tasks/models.py::Task", "kind": "uses", "heuristic": false, "introduced": 35}, {"from": "sym:tasks/service.py::TaskService.complete", "to": "sym:tasks/service.py::TaskService._find", "kind": "calls", "heuristic": false, "explain": "Looks up the task, or raises TaskNotFound.", "introduced": 35}, {"from": "sym:tasks/service.py::TaskService.remove", "to": "sym:tasks/models.py::Task", "kind": "uses", "heuristic": false, "introduced": 36}, {"from": "sym:tasks/service.py::TaskService.remove", "to": "sym:tasks/service.py::TaskService._find", "kind": "calls", "heuristic": false, "explain": "Looks up the task, or raises TaskNotFound.", "introduced": 36}, {"from": "sym:tasks/service.py::TaskService._find", "to": "sym:tasks/models.py::Task", "kind": "uses", "heuristic": false, "introduced": 34}, {"from": "sym:tasks/service.py::TaskService._find", "to": "sym:tasks/service.py::TaskNotFound", "kind": "uses", "heuristic": false, "introduced": 34}, {"from": "file:tasks/storage.py", "to": "file:tasks/models.py", "kind": "imports", "heuristic": false, "explain": "Storage converts between JSON and Task objects.", "introduced": 15}, {"from": "sym:tasks/storage.py::JsonStore.load", "to": "sym:tasks/models.py::Task.from_dict", "kind": "calls", "heuristic": true, "explain": "Every dictionary in the file becomes a Task again.", "introduced": 28}, {"from": "sym:tasks/storage.py::JsonStore.save", "to": "sym:tasks/models.py::Task.to_dict", "kind": "calls", "heuristic": true, "explain": "Every task is converted to a dictionary before being written.", "introduced": 27}, {"from": "sym:tasks/storage.py::JsonStore.__init__", "to": "sym:tasks/storage.py::default_path", "kind": "calls", "heuristic": false, "explain": "Used when no path is passed, which is how the real app runs.", "introduced": 54}, {"from": "sym:tasks/storage.py::JsonStore.load", "to": "sym:tasks/models.py::Task", "kind": "uses", "heuristic": false, "introduced": 16}, {"from": "sym:tasks/storage.py::JsonStore.save", "to": "sym:tasks/models.py::Task", "kind": "uses", "heuristic": false, "introduced": 17}, {"from": "file:tests/test_service.py", "to": "file:tasks/service.py", "kind": "imports", "heuristic": false, "explain": "The tests exercise the rules directly, without the CLI.", "introduced": 45}, {"from": "file:tests/test_service.py", "to": "file:tasks/storage.py", "kind": "imports", "heuristic": false, "explain": "Each test builds a JsonStore pointing to a temporary file.", "introduced": 45}, {"from": "sym:tests/test_service.py::TaskServiceTest.test_add_gives_increasing_ids", "to": "sym:tasks/service.py::TaskService.add", "kind": "calls", "heuristic": true, "introduced": 46}, {"from": "sym:tests/test_service.py::TaskServiceTest.test_tasks_survive_a_restart", "to": "sym:tasks/service.py::TaskService.add", "kind": "calls", "heuristic": true, "introduced": 47}, {"from": "sym:tests/test_service.py::TaskServiceTest.test_tasks_survive_a_restart", "to": "sym:tasks/service.py::TaskService.list_tasks", "kind": "calls", "heuristic": true, "introduced": 47}, {"from": "sym:tests/test_service.py::TaskServiceTest.test_complete_and_filter_pending", "to": "sym:tasks/service.py::TaskService.complete", "kind": "calls", "heuristic": true, "introduced": 48}, {"from": "sym:tests/test_service.py::TaskServiceTest.test_complete_and_filter_pending", "to": "sym:tasks/service.py::TaskService.add", "kind": "calls", "heuristic": true, "introduced": 48}, {"from": "sym:tests/test_service.py::TaskServiceTest.test_complete_and_filter_pending", "to": "sym:tasks/service.py::TaskService.list_tasks", "kind": "calls", "heuristic": true, "introduced": 48}, {"from": "sym:tests/test_service.py::TaskServiceTest.test_unknown_id_raises", "to": "sym:tasks/service.py::TaskService.complete", "kind": "calls", "heuristic": true, "introduced": 49}, {"from": "sym:tests/test_service.py::TaskServiceTest.test_empty_title_is_rejected", "to": "sym:tasks/service.py::TaskService.add", "kind": "calls", "heuristic": true, "introduced": 52}, {"from": "sym:tests/test_service.py::TaskServiceTest.setUp", "to": "sym:tasks/service.py::TaskService", "kind": "uses", "heuristic": false, "introduced": 45}, {"from": "sym:tests/test_service.py::TaskServiceTest.setUp", "to": "sym:tasks/storage.py::JsonStore", "kind": "uses", "heuristic": false, "introduced": 45}, {"from": "sym:tests/test_service.py::TaskServiceTest.test_tasks_survive_a_restart", "to": "sym:tasks/service.py::TaskService", "kind": "uses", "heuristic": false, "introduced": 47}, {"from": "sym:tests/test_service.py::TaskServiceTest.test_tasks_survive_a_restart", "to": "sym:tasks/storage.py::JsonStore", "kind": "uses", "heuristic": false, "introduced": 47}, {"from": "sym:tests/test_service.py::TaskServiceTest.test_unknown_id_raises", "to": "sym:tasks/service.py::TaskNotFound", "kind": "uses", "heuristic": false, "introduced": 49}], "summary": {"overview": "The app is built in layers. Each layer only uses the layers to its left, so you can read the diagram from left (foundations) to right (what you touch).", "folders": "Two folders hold code: tasks/ is the app itself, tests/ checks it. The project root has only configuration and documentation.", "files": "Four files form a chain: models.py ← storage.py ← service.py ← cli.py. __main__.py starts the chain, and the test file uses the service and storage directly, skipping the CLI.", "symbols": "Inside the files: TaskService is the centre. The CLI's main() calls its four methods, and each method loads and saves through JsonStore, which converts with Task.to_dict / Task.from_dict."}, "missing_explanations": []}, "report": {"ok": true, "steps": 63, "files_built": 11, "final_matches_repo": true, "checkpoints": {"s026": {"cmd": "python3 -m tasks add \"Buy milk\"\npython3 -m tasks add \"Walk dog\"\npython3 -m tasks list", "ok": true, "exit": 0, "output": "Added #1: Buy milk\nAdded #2: Walk dog\n1. Buy milk\n2. Walk dog", "missing": [], "dir": null}, "s043": {"cmd": "python3 -m tasks add \"Buy milk\"\npython3 -m tasks add \"Walk dog\"\npython3 -m tasks done 1\npython3 -m tasks list\npython3 -m tasks rm 7", "ok": true, "exit": 1, "output": "Added #1: Buy milk\nAdded #2: Walk dog\nFinished #1: Buy milk\n[x] 1. Buy milk\n[ ] 2. Walk dog\nNo task with id 7", "missing": [], "dir": null}, "s051": {"cmd": "python3 -m unittest -v", "ok": true, "exit": 0, "output": "test_add_gives_increasing_ids (tests.test_service.TaskServiceTest.test_add_gives_increasing_ids) ... ok\ntest_complete_and_filter_pending (tests.test_service.TaskServiceTest.test_complete_and_filter_pending) ... ok\ntest_tasks_survive_a_restart (tests.test_service.TaskServiceTest.test_tasks_survive_a_restart) ... ok\ntest_unknown_id_raises (tests.test_service.TaskServiceTest.test_unknown_id_raises) ... ok\n\n----------------------------------------------------------------------\nRan 4 tests in 0.008s\n\nOK", "missing": [], "dir": null}, "s061": {"cmd": "TASKS_FILE=./my-tasks.json python3 -m tasks add \"  \"\nTASKS_FILE=./my-tasks.json python3 -m tasks add \"Read a book\"\ncat my-tasks.json\npython3 -m unittest", "ok": true, "exit": 0, "output": "Added #1: Read a book\n[\n  {\n    \"id\": 1,\n    \"title\": \"Read a book\",\n    \"done\": false,\n    \"created\": \"2026-12-11T17:08:00\"\n  }\n]Error: title must not be empty\n.....\n----------------------------------------------------------------------\nRan 5 tests in 0.008s\n\nOK", "missing": [], "dir": null}}, "checkpoints_ran": true, "errors": [], "warnings": []}}</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("data").textContent);
+const S = D.steps, N = S.length;
+const CH = D.chapters && D.chapters.length ? D.chapters : [...new Set(S.map(s => s.chapter))].map(n => ({n, title: "Chapter " + n}));
+const chapterOf = n => CH.find(c => c.n === n) || {n, title: "Chapter " + n};
+const byId = Object.fromEntries(S.map((s, i) => [s.id, i]));
+const REPORT = D.report || {checkpoints: {}};
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const hue = i => (i * 137.508) % 360;
+const stripe = i => `hsl(${hue(i)} 65% 55%)`;
+
+/* ---------------------------------------------------------------- replay engine */
+function toLines(t) { if (!t) return []; if (t.endsWith("\n")) t = t.slice(0, -1); return t.split("\n"); }
+function diff(a, b) {
+  let p = 0; while (p < a.length && p < b.length && a[p] === b[p]) p++;
+  let ea = a.length, eb = b.length; while (ea > p && eb > p && a[ea - 1] === b[eb - 1]) { ea--; eb--; }
+  const A = a.slice(p, ea), B = b.slice(p, eb), n = A.length, m = B.length, out = [];
+  for (let i = 0; i < p; i++) out.push(["=", i, i]);
+  if (n * m > 4e6) { for (let i = 0; i < n; i++) out.push(["-", p + i]); for (let j = 0; j < m; j++) out.push(["+", p + j]); }
+  else if (n || m) {
+    const L = []; for (let i = 0; i <= n; i++) L.push(new Uint32Array(m + 1));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    let i = 0, j = 0;
+    while (i < n && j < m) {
+      if (A[i] === B[j]) { out.push(["=", p + i, p + j]); i++; j++; }
+      else if (L[i + 1][j] >= L[i][j + 1]) { out.push(["-", p + i]); i++; }
+      else { out.push(["+", p + j]); j++; }
+    }
+    while (i < n) out.push(["-", p + i++]); while (j < m) out.push(["+", p + j++]);
+  }
+  for (let k = 0; k < a.length - ea; k++) out.push(["=", ea + k, eb + k]);
+  return out;
+}
+function applyOp(fs, op, def) {
+  const path = op.file || def, k = op.op;
+  if (k === "create") { fs.set(path, op.text || ""); return; }
+  if (k === "delete_file") { fs.delete(path); return; }
+  if (k === "rename") { fs.set(op.to, fs.get(path)); fs.delete(path); return; }
+  const t = fs.get(path) || "";
+  if (k === "append") { fs.set(path, t + op.text); return; }
+  const needle = (k === "insert_after" || k === "insert_before") ? op.anchor : op.find;
+  const i = t.indexOf(needle);
+  if (i < 0) { console.warn("anchor not found", op); return; }
+  if (k === "insert_after") fs.set(path, t.slice(0, i + needle.length) + op.text + t.slice(i + needle.length));
+  else if (k === "insert_before") fs.set(path, t.slice(0, i) + op.text + t.slice(i));
+  else if (k === "replace") fs.set(path, t.slice(0, i) + op.text + t.slice(i + needle.length));
+  else if (k === "delete") fs.set(path, t.slice(0, i) + t.slice(i + needle.length));
+}
+const TEXT = new Map();            // path -> current text (during replay)
+const ATTR = new Map();            // path -> attribution array (step index per line)
+const HIST = new Map();            // path -> [{i, lines, attr}] (null lines = deleted)
+const VIEWS = [];                  // VIEWS[i] = [{path, rows, kind}]
+(function replayAll() {
+  S.forEach((s, i) => {
+    const ops = s.ops || [];
+    const touched = [];
+    ops.forEach(op => { const p = op.file || s.file; if (!touched.includes(p)) touched.push(p); if (op.op === "rename" && !touched.includes(op.to)) touched.push(op.to); });
+    const before = new Map(touched.map(p => [p, {t: TEXT.get(p), a: ATTR.get(p)}]));
+    const renames = {};
+    ops.forEach(op => { if (op.op === "rename") renames[op.to] = op.file || s.file; applyOp(TEXT, op, s.file); });
+    const views = [];
+    touched.forEach(p => {
+      const src = renames[p] ? before.get(renames[p]) : before.get(p);
+      const oldL = toLines(src && src.t), oldA = (src && src.a) || [];
+      if (!TEXT.has(p)) {
+        if (renames[p] === undefined && Object.values(renames).includes(p)) { ATTR.delete(p); pushHist(p, i, null, null); return; }
+        views.push({path: p, kind: "deleted", rows: oldL.map((t, k) => ({t, s: oldA[k], k: "-"}))});
+        ATTR.delete(p); pushHist(p, i, null, null); return;
+      }
+      const newL = toLines(TEXT.get(p)), d = diff(oldL, newL), na = new Array(newL.length), rows = [];
+      d.forEach(([k, x, y]) => {
+        if (k === "=") { na[y] = oldA[x] == null ? i : oldA[x]; rows.push({t: newL[y], s: na[y], k: "=", no: y + 1}); }
+        else if (k === "-") rows.push({t: oldL[x], s: oldA[x], k: "-"});
+        else { na[x] = i; rows.push({t: newL[x], s: i, k: "+", no: x + 1}); }
+      });
+      ATTR.set(p, na); pushHist(p, i, newL, na);
+      const created = src == null || src.t == null;
+      views.push({path: p, rows, kind: renames[p] ? "renamed" : created ? "created" : "edited", from: renames[p]});
+    });
+    VIEWS[i] = views;
+  });
+  function pushHist(p, i, lines, attr) { if (!HIST.has(p)) HIST.set(p, []); HIST.get(p).push({i, lines, attr}); }
+})();
+function stateAt(path, i) {
+  const h = HIST.get(path); if (!h) return null; let st = null;
+  for (const e of h) { if (e.i <= i) st = e; else break; }
+  return st && st.lines ? st : null;
+}
+function filesAt(i) { return [...HIST.keys()].filter(p => stateAt(p, i)).sort(); }
+
+/* ---------------------------------------------------------------- syntax highlight */
+const EXT = {py: "py", pyi: "py", js: "js", mjs: "js", cjs: "js", jsx: "js", ts: "js", tsx: "js", vue: "js", svelte: "js", go: "c", rs: "c", java: "c", kt: "c", cs: "c", c: "c", h: "c", cpp: "c", hpp: "c", cc: "c", swift: "c", php: "c", scala: "c", dart: "c", rb: "sh", sh: "sh", bash: "sh", zsh: "sh", yml: "sh", yaml: "sh", toml: "sh", cfg: "sh", ini: "sh", r: "sh", pl: "sh", sql: "sql", md: "md", json: "json", css: "c", scss: "c", html: "html", xml: "html"};
+function langOf(path) {
+  const b = path.split("/").pop().toLowerCase();
+  if (b === "dockerfile" || b === "makefile" || b.startsWith(".gitignore") || b.startsWith(".env") || b === ".dockerignore") return "sh";
+  return EXT[b.split(".").pop()] || "txt";
+}
+const KW = new Set(("and as assert async await break case catch class const continue def default del do elif else enum except export extends false False final finally for from func function go if impl import in instanceof interface is lambda let match mod module mut new nil None nonlocal not null or package pass private protected pub public raise return self Self static struct super switch this throw throws trait true True try type typeof use val var void while with yield fn fun begin end then unless until local defer chan map range select fallthrough goto readonly abstract override sealed internal namespace using where of require include echo").split(" "));
+const COMMENT = {py: "#.*$", sh: "#.*$", js: "\\/\\/.*$|\\/\\*.*?\\*\\/", c: "\\/\\/.*$|\\/\\*.*?\\*\\/|#\\s*include.*$", sql: "--.*$", json: "(?!)", html: "<!--.*?-->", txt: "(?!)", md: "(?!)"};
+const RX = {};
+function hl(line, lang) {
+  if (lang === "md") return /^\s*#/.test(line) ? `<span class="h">${esc(line)}</span>` : esc(line);
+  if (lang === "txt") return esc(line);
+  const rx = RX[lang] || (RX[lang] = new RegExp(`(${COMMENT[lang] || "(?!)"})|("""[^]*?"""|'''[^]*?'''|"(?:[^"\\\\]|\\\\.)*"?|'(?:[^'\\\\]|\\\\.)*'?|\`(?:[^\`\\\\]|\\\\.)*\`?)|(\\b\\d[\\d_.xXa-fA-F]*\\b)|(@[\\w.]+)|([A-Za-z_$][\\w$]*)`, "g"));
+  let out = "", last = 0; rx.lastIndex = 0; let m;
+  while ((m = rx.exec(line))) {
+    if (m[0] === "") { rx.lastIndex++; continue; }
+    out += esc(line.slice(last, m.index)); last = rx.lastIndex;
+    let cls = "";
+    if (m[1]) cls = "c"; else if (m[2]) cls = "s"; else if (m[3]) cls = "n"; else if (m[4]) cls = "d";
+    else if (m[5]) {
+      const w = m[5];
+      if (lang !== "sh" || /^(if|then|else|fi|for|do|done|while|case|esac|function|export|local|return|in)$/.test(w)) {
+        if (KW.has(w) && lang !== "json") cls = "k";
+        else if (/^\s*\(/.test(line.slice(rx.lastIndex))) cls = "f";
+        else if (/^[A-Z][a-z0-9]/.test(w) && lang !== "sh") cls = "t";
+      }
+    }
+    out += cls ? `<span class="${cls}">${esc(m[0])}</span>` : esc(m[0]);
+  }
+  return out + esc(line.slice(last));
+}
+
+/* ---------------------------------------------------------------- state */
+let cur = 0, tabFile = null, view = "walk";
+const opened = new Set();     // files opened by clicking the tree
+const unfolded = new Set();   // "i:path:k" folds the reader expanded
+const ls = (() => { try { return window.localStorage; } catch (e) { return null; } })();
+const KEY = "walkthrough:" + (D.meta.title || "app");
+
+function go(i, keepTab) {
+  cur = Math.max(0, Math.min(N - 1, i));
+  if (!keepTab) { tabFile = null; opened.clear(); }
+  if (ls) ls.setItem(KEY, S[cur].id);
+  history.replaceState(null, "", "#" + S[cur].id);
+  render();
+}
+
+/* ---------------------------------------------------------------- rendering: walkthrough */
+const SRC_LABEL = {docs: "from the docs", conversation: "from the conversation", session: "from a past Claude session", history: "from git history", code: "from the code", inferred: "likely reason (inferred)"};
+const srcBadge = src => src ? `<span class="src ${esc(src)}" title="Where this explanation comes from">${esc(SRC_LABEL[src] || src)}</span>` : "";
+const txt = v => v == null ? "" : typeof v === "string" ? v : v.text || "";
+const stepLink = (id, label) => byId[id] == null ? esc(label || id) : `<a class="link" data-go="${byId[id]}">${esc(label || ("Step " + (byId[id] + 1) + ": " + S[byId[id]].title))}</a>`;
+const TYPE_LABEL = {overview: "big picture", diagram: "big picture", concept: "concept", command: "terminal", create: "new file", edit: "edit", delete: "delete", run: "run it", test: "test", checkpoint: "checkpoint", recap: "recap"};
+
+function render() {
+  const s = S[cur], ch = chapterOf(s.chapter);
+  $("crumb").innerHTML = `Chapter ${esc(ch.n)} · ${esc(ch.title)}${s.section ? " · " + esc(s.section) : ""}<span class="typebadge">${esc(TYPE_LABEL[s.type] || s.type)}</span>`;
+  $("stitle").textContent = s.title;
+  $("smsg").textContent = s.message;
+  $("count").textContent = `${cur + 1} / ${N}`;
+  $("back").disabled = cur === 0;
+  $("next").disabled = cur === N - 1;
+  $("next").textContent = cur === N - 1 ? "Done ✓" : "Next ▶";
+  $("chapsel").value = String(s.chapter);
+  renderProgress(); renderTree(); renderVisual(); renderDetails();
+  $("asofn").textContent = cur + 1;
+  if (view === "arch") renderArch();
+  if (view === "gloss") renderGloss();
+  $("center").scrollTop = 0;
+}
+
+function renderProgress() {
+  $("progress").innerHTML = CH.map(c => {
+    const idx = S.map((s, i) => s.chapter === c.n ? i : -1).filter(i => i >= 0);
+    if (!idx.length) return "";
+    const a = idx[0], b = idx[idx.length - 1];
+    const f = cur > b ? 1 : cur < a ? 0 : (cur - a + 1) / (b - a + 1);
+    return `<div title="Chapter ${esc(c.n)}: ${esc(c.title)}" data-go="${a}"><i style="transform:scaleX(${f})"></i></div>`;
+  }).join("");
+}
+
+function renderTree() {
+  const files = filesAt(cur), touched = new Map((VIEWS[cur] || []).map(v => [v.path, v.kind]));
+  const active = currentTabs()[0] ? (tabFile || currentTabs()[0]) : null;
+  let html = `<h4>Project files (${files.length})</h4>`, lastDirs = [];
+  if (!files.length) html += `<div class="tnode dir">(empty folder)</div>`;
+  files.forEach(p => {
+    const parts = p.split("/"), dirs = parts.slice(0, -1);
+    dirs.forEach((d, k) => { if (lastDirs[k] !== d) { html += `<div class="tnode dir" style="padding-left:${8 + k * 14}px">▾ ${esc(d)}/</div>`; lastDirs = dirs.slice(0, k + 1).concat([]); } });
+    lastDirs = dirs;
+    const kind = touched.get(p), cls = kind === "created" ? "new" : kind ? "changed" : "";
+    html += `<div class="tnode ${cls} ${p === active ? "active" : ""}" data-file="${esc(p)}" style="padding-left:${8 + dirs.length * 14}px" title="${esc(p)}">${esc(parts[parts.length - 1])}</div>`;
+  });
+  $("tree").innerHTML = html;
+}
+
+function currentTabs() {
+  const t = (VIEWS[cur] || []).map(v => v.path);
+  opened.forEach(p => { if (!t.includes(p)) t.push(p); });
+  return t;
+}
+
+function renderVisual() {
+  const s = S[cur]; let html = "";
+  if (s.bullets && s.bullets.length) html += `<ul class="bul">${s.bullets.map(b => `<li>${esc(b)}</li>`).join("")}</ul>`;
+  if (s.diagram) html += `<div class="diagram">${bigPicture(cur)}</div>`;
+  if (s.tree) html += `<pre class="treebox">${esc(s.tree)}</pre>`;
+  if (s.command) html += terminal(s.command.cmd, s.command.output, null, s.command.label);
+  const tabs = currentTabs();
+  if (tabs.length) html += editor(tabs);
+  if (s.checkpoint) {
+    const r = REPORT.checkpoints && REPORT.checkpoints[s.id];
+    html += terminal(s.checkpoint.cmd, r ? r.output : s.checkpoint.output || "", r ? (r.ok ? "ok" : "bad") : "no", "Try it: the app as it is right now");
+  }
+  if (s.note) html += `<div class="note">${esc(s.note)}</div>`;
+  $("visual").innerHTML = html;
+  const first = $("visual").querySelector(".ln.add, .ln.del");
+  // scroll only inside the code box, so the step's title and message stay visible
+  if (first) setTimeout(() => { const box = first.closest(".code"); if (!box) return; const off = first.getBoundingClientRect().top - box.getBoundingClientRect().top; if (off > box.clientHeight - 40) box.scrollTop += off - box.clientHeight / 3; }, 0);
+}
+
+function terminal(cmd, output, verdict, label) {
+  const vt = verdict === "ok" ? `<span class="vt ok" title="replay.py ran this command on the code as it is at this step">✓ verified</span>`
+    : verdict === "bad" ? `<span class="vt bad">✗ failed in replay</span>` : verdict === "no" ? `<span class="vt no">not run yet</span>` : "";
+  const cmds = String(cmd || "").split("\n").map(c => `<div><span class="p">$</span> ${esc(c)}</div>`).join("");
+  return `<div class="term mono">${vt}${label ? `<div class="lbl">${esc(label)}</div>` : ""}${cmds}${output ? `<div class="o">${esc(output)}</div>` : ""}</div>`;
+}
+
+function editor(tabs) {
+  if (!tabFile || !tabs.includes(tabFile)) tabFile = tabs[0];
+  const v = (VIEWS[cur] || []).find(v => v.path === tabFile);
+  const note = v ? ({created: "new file", edited: "changed in this step", deleted: "deleted in this step", renamed: "renamed from " + v.from}[v.kind]) : "unchanged in this step";
+  const head = `<div class="etabs">${tabs.map(p => `<button class="${p === tabFile ? "on" : ""}" data-tab="${esc(p)}">${esc(p)}</button>`).join("")}<span class="opnote">${esc(note)}</span></div>`;
+  let rows;
+  if (v) rows = v.rows;
+  else { const st = stateAt(tabFile, cur); rows = st ? st.lines.map((t, k) => ({t, s: st.attr[k], k: "=", no: k + 1})) : []; }
+  return `<div class="editor">${head}<div class="code mono">${codeRows(rows, langOf(tabFile), !!v)}</div></div>` +
+    (rows.some(r => r.s !== cur && r.k !== "-") ? `<div class="hint">Lines with a coloured edge were written in earlier steps: hover them to read why.</div>` : "");
+}
+
+function codeRows(rows, lang, focus) {
+  if (!rows.length) return `<div class="emptyfile">(empty file)</div>`;
+  const whole = $("whole").checked || !focus || rows.length <= 40;
+  const near = new Array(rows.length).fill(whole);
+  if (!whole) rows.forEach((r, k) => { if (r.k !== "=") for (let j = Math.max(0, k - 5); j <= Math.min(rows.length - 1, k + 5); j++) near[j] = true; });
+  if (!whole && !near.some(Boolean)) near.fill(true);
+  let html = "", k = 0;
+  while (k < rows.length) {
+    if (!near[k]) {
+      let j = k; while (j < rows.length && !near[j]) j++;
+      const key = `${cur}:${tabFile}:${k}`;
+      if (unfolded.has(key)) { for (let x = k; x < j; x++) near[x] = true; continue; }
+      html += `<div class="fold" data-unfold="${esc(key)}">⋯ ${j - k} unchanged line${j - k > 1 ? "s" : ""} (click to show)</div>`;
+      k = j; continue;
+    }
+    // block = consecutive visible rows written by the same step (deleted rows stand alone)
+    const sid = rows[k].s, del = rows[k].k === "-";
+    let j = k; while (j < rows.length && near[j] && rows[j].s === sid && (rows[j].k === "-") === del) j++;
+    const past = sid != null && sid !== cur && !del;
+    html += `<div class="blk ${past ? "past" : ""}" ${sid != null ? `data-step="${sid}"` : ""}>`;
+    for (let x = k; x < j; x++) {
+      const r = rows[x], cls = r.k === "+" ? "add" : r.k === "-" ? "del" : "";
+      html += `<div class="ln ${cls}"><span class="st" style="background:${sid != null && r.k === "=" ? stripe(sid) : "transparent"}"></span><span class="no">${r.no || ""}</span><span class="tx">${hl(r.t, lang) || " "}</span></div>`;
+    }
+    html += `</div>`; k = j;
+  }
+  return html;
+}
+
+function renderDetails() {
+  const s = S[cur], d = s.details || {};
+  let h = `<h4>Details</h4>`;
+  const why = d.why;
+  if (why) h += sec("Why", `<p>${esc(txt(why))}</p>`, why.source);
+  if (d.goal) h += sec("Goal", `<p>${esc(txt(d.goal))}</p>`);
+  if (d.how_it_works) h += sec("How it works", `<p>${esc(txt(d.how_it_works))}</p>`);
+  if (d.used_later && d.used_later.length) h += sec("Used later", `<ul style="margin:0;padding-left:18px">${d.used_later.map(u => { const id = u.step || u; return `<li>${stepLink(id)}${u.note ? " — " + esc(u.note) : ""}</li>`; }).join("")}</ul>`);
+  if (d.alternatives && d.alternatives.length) h += sec("Alternatives not chosen", d.alternatives.map(a => `<div class="alt"><b>${esc(a.option)}</b>${esc(a.why_not)} ${srcBadge(a.source)}</div>`).join(""));
+  if (d.concepts && d.concepts.length) h += sec("New concepts", d.concepts.map(c => `<div class="concept"><b>${esc(c.term)}</b>${esc(c.explain)}</div>`).join(""));
+  if (d.history && d.history.length) h += sec("How it came about", d.history.map(x => `<div class="hist">${x.date || x.session ? `<div class="when">${esc([x.session && "session " + x.session, x.date].filter(Boolean).join(" · "))}</div>` : ""}${esc(x.note || x)}</div>`).join(""), "session");
+  const earlier = usedBefore(s);
+  if (earlier.length) h += sec("Builds on", `<ul style="margin:0;padding-left:18px">${earlier.map(i => `<li>${stepLink(S[i].id)}</li>`).join("")}</ul>`);
+  if (h === `<h4>Details</h4>`) h += `<p class="empty">This step needs no extra explanation.</p>`;
+  $("details").innerHTML = h;
+}
+function sec(title, body, src) { return `<div class="sec"><h5>${esc(title)} ${srcBadge(src)}</h5>${body}</div>`; }
+function usedBefore(s) { return S.slice(0, cur).map((x, i) => ((x.details || {}).used_later || []).some(u => (u.step || u) === s.id) ? i : -1).filter(i => i >= 0); }
+
+/* ---------------------------------------------------------------- big-picture diagram */
+function bigPicture(i) {
+  const nodes = new Map(), edges = [], newN = new Set(), newE = new Set();
+  let hlSet = new Set();
+  for (let k = 0; k <= i; k++) {
+    const dg = S[k].diagram; if (!dg) continue;
+    (dg.add_nodes || []).forEach(n => { nodes.set(n.id, {...nodes.get(n.id), ...n}); if (k === i) newN.add(n.id); });
+    (dg.add_edges || []).forEach(e => { edges.push(e); if (k === i) newE.add(edges.length - 1); });
+    (dg.remove || []).forEach(id => nodes.delete(id));
+    if (k === i) hlSet = new Set(dg.highlight || []);
+  }
+  if (!nodes.size) return "";
+  // layout: explicit col/row, else longest-path layers from edges
+  const layer = new Map();
+  const ln = id => { if (layer.has(id)) return layer.get(id); layer.set(id, 0); const ins = edges.filter(e => e.to === id && nodes.has(e.from) && e.from !== id); const v = ins.length ? Math.max(...ins.map(e => ln(e.from) + 1)) : 0; layer.set(id, v); return v; };
+  const pos = new Map(), colCount = {};
+  [...nodes.values()].forEach(n => {
+    const col = n.col != null ? n.col : ln(n.id);
+    const row = n.row != null ? n.row : (colCount[col] = (colCount[col] || 0) + 1) - 1;
+    pos.set(n.id, {col, row});
+  });
+  const W = 168, H = 58, GX = 76, GY = 34;
+  const xy = id => { const p = pos.get(id); return {x: 20 + p.col * (W + GX), y: 20 + p.row * (H + GY)}; };
+  let maxX = 0, maxY = 0; pos.forEach((p, id) => { const q = xy(id); maxX = Math.max(maxX, q.x + W); maxY = Math.max(maxY, q.y + H); });
+  let svg = `<svg width="${maxX + 30}" height="${maxY + 30}" viewBox="0 0 ${maxX + 30} ${maxY + 30}"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>`;
+  edges.forEach((e, k) => {
+    if (!nodes.has(e.from) || !nodes.has(e.to)) return;
+    const a = xy(e.from), b = xy(e.to); let x1, y1, x2, y2;
+    if (Math.abs(a.x - b.x) < 5) { x1 = a.x + W / 2; x2 = b.x + W / 2; y1 = a.y < b.y ? a.y + H : a.y; y2 = a.y < b.y ? b.y : b.y + H; }
+    else { const r = b.x > a.x; x1 = r ? a.x + W : a.x; x2 = r ? b.x : b.x + W; y1 = a.y + H / 2; y2 = b.y + H / 2; }
+    const vert = Math.abs(a.x - b.x) < 5, mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+    const d = vert ? `M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}` : `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
+    svg += `<g class="dedge ${newE.has(k) ? "new fadein" : ""}" style="color:${newE.has(k) ? "var(--accent)" : "var(--muted)"}"><path d="${d}" marker-end="url(#ah)"/>${e.label ? `<text x="${mx + (vert ? 6 : 0)}" y="${my - 5}" text-anchor="${vert ? "start" : "middle"}">${esc(e.label)}</text>` : ""}</g>`;
+  });
+  nodes.forEach(n => {
+    const {x, y} = xy(n.id);
+    svg += `<g class="dnode ${newN.has(n.id) ? "new fadein" : ""} ${hlSet.has(n.id) ? "hl" : ""}" data-dn="${esc(n.id)}"><rect x="${x}" y="${y}" width="${W}" height="${H}" rx="10"/><text x="${x + W / 2}" y="${y + (n.sub ? 25 : 34)}" text-anchor="middle" font-weight="600" font-size="13">${esc(n.label)}</text>${n.sub ? `<text class="sub" x="${x + W / 2}" y="${y + 43}" text-anchor="middle">${esc(n.sub)}</text>` : ""}</g>`;
+  });
+  window.__dnodes = nodes;
+  return svg + `</svg>`;
+}
+
+/* ---------------------------------------------------------------- popover */
+let popTimer = null;
+function showPop(html, ev) {
+  clearTimeout(popTimer);
+  const p = $("pop"); p.innerHTML = html; p.hidden = false;
+  const r = p.getBoundingClientRect();
+  let x = ev.clientX + 16, y = ev.clientY + 14;
+  if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - 16;
+  if (y + r.height > innerHeight - 8) y = Math.max(8, innerHeight - r.height - 8);
+  p.style.left = Math.max(8, x) + "px"; p.style.top = y + "px";
+}
+function hidePop(delay) { clearTimeout(popTimer); popTimer = setTimeout(() => { $("pop").hidden = true; }, delay == null ? 180 : delay); }
+$("pop").addEventListener("mouseenter", () => clearTimeout(popTimer));
+$("pop").addEventListener("mouseleave", () => hidePop());
+function stepCard(i, extra) {
+  const s = S[i], d = s.details || {}, ch = chapterOf(s.chapter);
+  let h = `<div class="pk">Step ${i + 1} · Chapter ${esc(ch.n)}: ${esc(ch.title)}</div><div class="pt">${esc(s.title)}</div><p>${esc(s.message)}</p>`;
+  if (d.why) h += `<p><b>Why:</b> ${esc(txt(d.why))} ${srcBadge(d.why.source)}</p>`;
+  if (d.goal) h += `<p><b>Goal:</b> ${esc(txt(d.goal))}</p>`;
+  if (d.alternatives && d.alternatives.length) h += `<p><b>Not chosen:</b></p><ul>${d.alternatives.slice(0, 3).map(a => `<li><b>${esc(a.option)}</b>: ${esc(a.why_not)}</li>`).join("")}</ul>`;
+  if (d.history && d.history.length) h += `<p><b>How it came about:</b> ${esc(d.history[0].note || d.history[0])}</p>`;
+  return h + (extra || "") + (i !== cur ? `<button class="go" data-go="${i}">Open step ${i + 1} ▸</button>` : "");
+}
+
+/* ---------------------------------------------------------------- architecture */
+const A = D.arch || {nodes: [], edges: [], summary: {}};
+const AN = new Map(A.nodes.map(n => [n.id, n]));
+let level = "files";
+const KIND_LABEL = {folder: "folder", file: "file", class: "class / type", function: "function", method: "method"};
+function visibleNode(n) {
+  if ($("asof").checked && n.introduced != null && n.introduced > cur) return false;
+  if ($("asof").checked && n.introduced == null && n.kind !== "folder") return false;
+  if (!$("atests").checked && n.test) return false;
+  return true;
+}
+function renderArch() {
+  const sum = A.summary || {};
+  const levelText = {folders: sum.folders, files: sum.files, symbols: sum.symbols};
+  $("asum").innerHTML = (sum.overview && level === "folders" ? `<p>${esc(sum.overview)}</p>` : "") + (levelText[level] ? `<p>${esc(levelText[level])}</p>` : "") +
+    `<p class="muted">Hover any box, row or arrow for an explanation. Click to jump to the step where it was built. Columns run from the foundations (left: things that depend on nothing) to the parts that use them (right).</p>`;
+  const wrap = $("archwrap");
+  const files = A.nodes.filter(n => n.kind === "file" && visibleNode(n) && (n.code || $("anoncode").checked));
+  const fileIds = new Set(files.map(f => f.id));
+  if (!files.length) { wrap.innerHTML = `<p class="empty" style="padding:20px">Nothing has been built yet at step ${cur + 1}.</p>`; return; }
+  let boxes, edges;
+  if (level === "folders") {
+    const folderOf = f => f.parent;
+    const fmap = new Map();
+    files.forEach(f => { const id = folderOf(f); if (!fmap.has(id)) fmap.set(id, []); fmap.get(id).push(f); });
+    boxes = [...fmap.entries()].map(([id, fs]) => ({id, node: AN.get(id) || {id, kind: "folder", name: id.slice(4)}, rows: [], files: fs}));
+    const agg = new Map();
+    A.edges.filter(e => e.kind === "imports" && fileIds.has(e.from) && fileIds.has(e.to)).forEach(e => {
+      const a = AN.get(e.from).parent, b = AN.get(e.to).parent; if (a === b) return;
+      const k = a + "|" + b; if (!agg.has(k)) agg.set(k, {from: a, to: b, kind: "imports", pairs: []}); agg.get(k).pairs.push(e);
+    });
+    edges = [...agg.values()];
+  } else {
+    boxes = files.map(f => ({id: f.id, node: f, rows: level === "symbols" ? A.nodes.filter(n => n.path === f.path && (n.kind === "class" || n.kind === "function" || n.kind === "method") && visibleNode(n)).sort((a, b) => a.line - b.line) : []}));
+    if (level === "files") edges = A.edges.filter(e => e.kind === "imports" && fileIds.has(e.from) && fileIds.has(e.to));
+    else {
+      const ok = new Set(); boxes.forEach(b => { ok.add(b.id); b.rows.forEach(r => ok.add(r.id)); });
+      edges = A.edges.filter(e => e.kind !== "imports" && ok.has(e.from) && ok.has(e.to) && e.from !== e.to);
+    }
+  }
+  // layers by import dependencies between boxes (foundations left)
+  const boxOf = id => { const n = AN.get(id); if (!n) return id; if (level === "folders") return n.kind === "folder" ? id : n.kind === "file" ? n.parent : AN.get("file:" + n.path).parent; return n.kind === "file" ? id : "file:" + n.path; };
+  const deps = new Map(boxes.map(b => [b.id, new Set()]));
+  const depEdges = level === "symbols" ? A.edges.filter(e => e.kind === "imports" && fileIds.has(e.from) && fileIds.has(e.to)) : edges;
+  depEdges.forEach(e => { const a = boxOf(e.from), b = boxOf(e.to); if (a !== b && deps.has(a) && deps.has(b)) deps.get(a).add(b); });
+  const L = new Map(), visiting = new Set();
+  const lay = id => { if (L.has(id)) return L.get(id); if (visiting.has(id)) return 0; visiting.add(id); let v = 0; deps.get(id).forEach(d => { v = Math.max(v, lay(d) + 1); }); visiting.delete(id); L.set(id, v); return v; };
+  boxes.forEach(b => lay(b.id));
+  const nonCodeCol = Math.max(0, ...boxes.map(b => L.get(b.id))) + 1;
+  boxes.forEach(b => { if (level !== "folders" && b.node.kind === "file" && !b.node.code && !deps.get(b.id).size && !edges.some(e => boxOf(e.to) === b.id)) L.set(b.id, nonCodeCol); });
+  const W = level === "symbols" ? 250 : 200, GX = 110, GY = 22, RH = 22, HH = level === "symbols" ? 40 : 46;
+  const cols = {}; boxes.forEach(b => { const c = L.get(b.id); (cols[c] = cols[c] || []).push(b); });
+  const pos = new Map(); let maxX = 0, maxY = 0;
+  Object.keys(cols).map(Number).sort((a, b) => a - b).forEach(c => {
+    let y = 20;
+    cols[c].sort((a, b) => (a.node.parent || "").localeCompare(b.node.parent || "") || a.node.name.localeCompare(b.node.name)).forEach(b => {
+      const h = HH + b.rows.length * RH + (b.rows.length ? 8 : 0), x = 20 + c * (W + GX);
+      pos.set(b.id, {x, y, w: W, h, col: c});
+      b.rows.forEach((r, k) => pos.set(r.id, {x, y: y + HH + k * RH, w: W, h: RH, col: c, row: true, depth: r.kind === "method" ? 1 : 0}));
+      y += h + GY; maxX = Math.max(maxX, x + W); maxY = Math.max(maxY, y);
+    });
+  });
+  const folderColor = id => { const f = level === "folders" ? id : (AN.get(id) || {}).parent || ""; let h = 0; for (const ch of f) h = (h * 31 + ch.charCodeAt(0)) % 360; return `hsl(${h} 55% 50%)`; };
+  let svg = `<svg id="asvg" width="${maxX + 80}" height="${maxY + 20}"><defs>${["imports", "calls", "uses", "inherits"].map(k => `<marker id="am-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="mk-${k}"/></marker>`).join("")}</defs><style>.mk-imports{fill:var(--muted)}.mk-calls{fill:var(--accent)}.mk-uses{fill:#b0306f}.mk-inherits{fill:#0a7d50}</style>`;
+  boxes.forEach(b => {
+    const p = pos.get(b.id), n = b.node, col = folderColor(b.id);
+    const sub = level === "folders" ? `${b.files.length} file${b.files.length > 1 ? "s" : ""}` : (n.parent || "").replace(/^dir:/, "").replace(/^\.$/, "(root)") + (n.lines ? ` · ${n.lines} lines` : "");
+    svg += `<g class="anode ${n.introduced != null && n.introduced === cur ? "isnew" : ""}" data-an="${esc(b.id)}"><rect class="box" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="10" style="stroke:${col}"/><rect x="${p.x}" y="${p.y}" width="5" height="${p.h}" rx="2" style="fill:${col}"/>` +
+      `<text class="hdr" x="${p.x + 14}" y="${p.y + 19}">${esc(level === "folders" ? (n.path === "." ? "(project root)" : n.path + "/") : n.name)}${n.introduced === cur ? " ✦" : ""}</text><text class="sub" x="${p.x + 14}" y="${p.y + 34}">${esc(sub)}</text></g>`;
+    b.rows.forEach(r => {
+      const q = pos.get(r.id), ind = q.depth * 14;
+      svg += `<g class="arow" data-an="${esc(r.id)}"><rect x="${q.x + 6}" y="${q.y}" width="${q.w - 12}" height="${q.h}" rx="4"/><text x="${q.x + 14 + ind}" y="${q.y + 15}"><tspan class="kind">${r.kind === "class" ? "class" : r.kind === "method" ? "·" : "fn"}</tspan> <tspan font-weight="${r.kind === "class" ? 650 : 400}">${esc(r.name)}${r.kind === "class" ? "" : "()"}</tspan>${r.introduced === cur ? " ✦" : ""}</text></g>`;
+    });
+  });
+  edges.forEach((e, k) => {
+    const a = pos.get(e.from), b = pos.get(e.to); if (!a || !b) return;
+    const ya = a.y + (a.row ? a.h / 2 : Math.min(a.h / 2, 23)), yb = b.y + (b.row ? b.h / 2 : Math.min(b.h / 2, 23));
+    let d;
+    if (a.col === b.col) { const x = a.x + a.w, bend = 30 + Math.min(60, Math.abs(ya - yb) / 4); d = `M${x},${ya} C${x + bend},${ya} ${x + bend},${yb} ${x},${yb}`; }
+    else { const r = b.x > a.x, x1 = r ? a.x + a.w : a.x, x2 = r ? b.x : b.x + b.w, mx = (x1 + x2) / 2; d = `M${x1},${ya} C${mx},${ya} ${mx},${yb} ${x2},${yb}`; }
+    svg += `<path class="aedge ${e.kind} ${e.heuristic ? "heur" : ""}" data-ae="${k}" d="${d}" marker-end="url(#am-${e.kind})"/><path class="ahit" data-ae="${k}" d="${d}"/>`;
+  });
+  wrap.innerHTML = svg + `</svg>`;
+  wrap.__edges = edges; wrap.__boxes = boxes;
+}
+function archNodeHtml(id) {
+  const n = AN.get(id); if (!n) return "";
+  const wrap = $("archwrap"), edges = wrap.__edges || [];
+  const out = edges.filter(e => e.from === id).map(e => AN.get(e.to)), inn = edges.filter(e => e.to === id).map(e => AN.get(e.from));
+  const nm = x => x ? esc(x.kind === "folder" ? x.path + "/" : x.qualname || x.name) : "?";
+  let h = `<div class="pk">${esc(KIND_LABEL[n.kind] || n.kind)}${n.path && n.kind !== "folder" ? " · " + esc(n.path) + (n.line ? ":" + n.line : "") : ""}</div><div class="pt">${esc(n.qualname || (n.kind === "folder" ? (n.path === "." ? "(project root)" : n.path + "/") : n.name))}</div>`;
+  if (n.signature) h += `<div class="sig mono">${esc(n.signature)}</div>`;
+  if (n.role) h += `<p><b>Role:</b> ${esc(n.role)}</p>`;
+  h += n.explain ? `<p>${esc(n.explain)}</p>${n.explain_source === "docstring" ? `<p class="empty">(from the code's own docstring)</p>` : ""}` : `<p class="empty">No explanation written for this yet.</p>`;
+  if (out.length) h += `<p><b>${level === "symbols" ? "Uses" : "Depends on"}:</b> ${[...new Set(out.map(nm))].join(", ")}</p>`;
+  if (inn.length) h += `<p><b>Used by:</b> ${[...new Set(inn.map(nm))].join(", ")}</p>`;
+  if (n.introduced != null) h += `<p><b>Built in:</b> step ${n.introduced + 1}: ${esc(S[n.introduced].title)}</p><button class="go" data-go="${n.introduced}" data-walk="1">Open step ${n.introduced + 1} ▸</button>`;
+  return h;
+}
+function archEdgeHtml(e) {
+  const a = AN.get(e.from) || {name: e.from}, b = AN.get(e.to) || {name: e.to};
+  const nm = x => esc(x.kind === "folder" ? x.path + "/" : x.qualname || x.name);
+  const verb = {imports: "imports", calls: "calls", uses: "uses", inherits: "inherits from"}[e.kind] || e.kind;
+  let h = `<div class="pk">${esc(e.kind)}${e.heuristic ? " · detected by pattern matching" : ""}</div><div class="pt">${nm(a)} ${verb} ${nm(b)}</div>`;
+  if (e.explain) h += `<p>${esc(e.explain)}</p>`;
+  if (e.pairs) h += `<p>Because:</p><ul>${e.pairs.map(p => `<li>${esc(AN.get(p.from).name)} → ${esc(AN.get(p.to).name)}${p.explain ? ": " + esc(p.explain) : ""}</li>`).join("")}</ul>`;
+  if (!e.explain && !e.pairs) h += `<p class="empty">${{imports: "The first file loads code from the second.", calls: "The first runs the second.", uses: "The first creates or refers to the second (a class or type).", inherits: "The first is a special case of the second and gets all its behaviour."}[e.kind] || ""}</p>`;
+  if (e.introduced != null) h += `<p class="empty">Appears at step ${e.introduced + 1}.</p>`;
+  return h;
+}
+function highlightArch(ids, edgeIdx) {
+  const svg = $("asvg"); if (!svg) return;
+  svg.querySelectorAll(".hl").forEach(x => x.classList.remove("hl"));
+  if (!ids) { svg.classList.remove("dim"); return; }
+  svg.classList.add("dim");
+  const edges = $("archwrap").__edges || [];
+  const base = new Set(ids), set = new Set(ids);
+  edges.forEach((e, k) => { if (k === edgeIdx || base.has(e.from) || base.has(e.to)) { svg.querySelectorAll(`.aedge[data-ae="${k}"]`).forEach(x => x.classList.add("hl")); set.add(e.from); set.add(e.to); } });
+  // keep parent boxes of highlighted rows readable
+  [...set].forEach(id => { const n = AN.get(id); if (n && n.path && level !== "folders") set.add("file:" + n.path); });
+  svg.querySelectorAll("[data-an]").forEach(x => { if (set.has(x.dataset.an)) x.classList.add("hl"); });
+}
+
+/* ---------------------------------------------------------------- glossary */
+function renderGloss() {
+  const items = [];
+  S.forEach((s, i) => ((s.details || {}).concepts || []).forEach(c => items.push({...c, i})));
+  const seen = new Set(), uniq = items.filter(c => { const k = c.term.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+  uniq.sort((a, b) => a.term.localeCompare(b.term));
+  $("glossbody").innerHTML = `<h2>Glossary</h2><p class="hint">Every concept the walkthrough explains, with the step that introduces it. Greyed terms come later than step ${cur + 1}.</p>` +
+    (uniq.length ? uniq.map(c => `<div class="gi ${c.i > cur ? "future" : ""}"><div><b>${esc(c.term)}</b><br><a class="link" data-go="${c.i}" data-walk="1">step ${c.i + 1}</a></div><div>${esc(c.explain)}</div></div>`).join("") : `<p class="empty">No concepts recorded.</p>`);
+}
+
+/* ---------------------------------------------------------------- events */
+function setView(v) {
+  view = v;
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
+  document.querySelectorAll(".view").forEach(el => { el.hidden = el.id !== v; });
+  if (v === "arch") renderArch(); if (v === "gloss") renderGloss();
+}
+document.addEventListener("click", ev => {
+  const t = ev.target.closest("[data-go],[data-tab],[data-file],[data-unfold],[data-v],[data-l],[data-an]");
+  if (!t) return;
+  if (t.dataset.go != null) { $("pop").hidden = true; if (t.dataset.walk || view !== "walk") setView("walk"); go(+t.dataset.go); return; }
+  if (t.dataset.tab) { tabFile = t.dataset.tab; renderVisual(); renderTree(); return; }
+  if (t.dataset.file) { opened.add(t.dataset.file); tabFile = t.dataset.file; renderVisual(); renderTree(); return; }
+  if (t.dataset.unfold) { unfolded.add(t.dataset.unfold); renderVisual(); return; }
+  if (t.dataset.v) { setView(t.dataset.v); return; }
+  if (t.dataset.l) { level = t.dataset.l; document.querySelectorAll("#alevel button").forEach(b => b.classList.toggle("on", b === t)); renderArch(); return; }
+  if (t.dataset.an) { const n = AN.get(t.dataset.an); if (n && n.introduced != null) { $("pop").hidden = true; setView("walk"); go(n.introduced); } }
+});
+document.addEventListener("mouseover", ev => {
+  const blk = ev.target.closest(".blk[data-step]");
+  if (blk) {
+    const i = +blk.dataset.step;
+    document.querySelectorAll(".blk.hl").forEach(b => b.classList.remove("hl"));
+    if (i !== cur) { document.querySelectorAll(`.blk[data-step="${i}"]`).forEach(b => b.classList.add("hl")); showPop(stepCard(i), ev); }
+    return;
+  }
+  const dn = ev.target.closest("[data-dn]");
+  if (dn && window.__dnodes) { const n = window.__dnodes.get(dn.dataset.dn); if (n) showPop(`<div class="pk">component</div><div class="pt">${esc(n.label)}</div>${n.sub ? `<p class="empty">${esc(n.sub)}</p>` : ""}<p>${esc(n.desc || "")}</p>`, ev); return; }
+  const an = ev.target.closest("[data-an]");
+  if (an) { const id = an.dataset.an; showPop(archNodeHtml(id), ev); highlightArch([id]); return; }
+  const ae = ev.target.closest("[data-ae]");
+  if (ae) { const e = ($("archwrap").__edges || [])[+ae.dataset.ae]; if (e) { showPop(archEdgeHtml(e), ev); highlightArch([], +ae.dataset.ae); } return; }
+});
+document.addEventListener("mouseout", ev => {
+  if (ev.target.closest(".blk[data-step],[data-dn],[data-an],[data-ae]") && !(ev.relatedTarget && ev.relatedTarget.closest && ev.relatedTarget.closest("#pop"))) {
+    hidePop(); if (ev.target.closest(".blk")) document.querySelectorAll(".blk.hl").forEach(b => b.classList.remove("hl"));
+    if (ev.target.closest("[data-an],[data-ae]") && !(ev.relatedTarget && ev.relatedTarget.closest && ev.relatedTarget.closest("[data-an],[data-ae]"))) highlightArch(null);
+  }
+});
+$("back").onclick = () => go(cur - 1);
+$("next").onclick = () => go(cur + 1);
+$("whole").onchange = () => renderVisual();
+["asof", "atests", "anoncode"].forEach(id => $(id).onchange = renderArch);
+$("chapsel").innerHTML = CH.map(c => `<option value="${esc(c.n)}">Chapter ${esc(c.n)}: ${esc(c.title)}</option>`).join("");
+$("chapsel").onchange = e => { const i = S.findIndex(s => String(s.chapter) === e.target.value); if (i >= 0) go(i); };
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT" || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "ArrowRight" || e.key === "PageDown" || (e.key === " " && view === "walk")) { e.preventDefault(); go(cur + 1); }
+  if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); go(cur - 1); }
+  if (e.key === "Escape") $("pop").hidden = true;
+});
+window.addEventListener("hashchange", () => { const i = byId[location.hash.slice(1)]; if (i != null && i !== cur) go(i); });
+$("appname").textContent = D.meta.title || "Walkthrough";
+$("aud").textContent = {beginner: "for beginners", newdev: "for developers new to this app", creator: "for the app's creator: what the AI built and why"}[D.meta.audience] || D.meta.audience || "";
+const start = byId[location.hash.slice(1)] ?? byId[ls && ls.getItem(KEY)] ?? 0;
+go(start);
+</script>
+</body>
+</html>

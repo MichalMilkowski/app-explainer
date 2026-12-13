@@ -1,0 +1,346 @@
+[
+  {
+    "id": "s044", "chapter": 8, "type": "concept",
+    "title": "Why automated tests?",
+    "message": "So far we checked the app by typing commands. A test is a small program that does this checking for us in a fraction of a second, every time we change something.",
+    "decision": true,
+    "details": {
+      "why": {"text": "The service is where bugs would hurt most (lost or duplicated tasks), and because it gets its store passed in, it is easy to test with a throwaway file.", "source": "code"},
+      "goal": "Understand what we are about to write and why we test the service.",
+      "alternatives": [
+        {"option": "pytest", "why_not": "Shorter test code and better messages, but it must be installed. unittest ships with Python.", "source": "inferred"},
+        {"option": "Test through the CLI (run commands, compare output)", "why_not": "Slower and breaks whenever we change a printed message. Testing the service checks the rules directly.", "source": "inferred"}
+      ],
+      "concepts": [
+        {"term": "Unit test", "explain": "A test of one small piece of code (here: TaskService) in isolation from the rest."},
+        {"term": "Regression", "explain": "A bug in something that used to work, usually caused by a later change. Tests catch regressions."}
+      ]
+    }
+  },
+  {
+    "id": "s045", "chapter": 8, "type": "create", "file": "tests/__init__.py",
+    "title": "A package for tests",
+    "message": "Create a tests folder with an empty __init__.py, so the test runner can find and import our test files.",
+    "ops": [{"op": "create", "text": ""}],
+    "details": {
+      "why": {"text": "`python -m unittest` only searches folders that are packages.", "source": "inferred"},
+      "goal": "Tests live apart from the app's code."
+    }
+  },
+  {
+    "id": "s046", "chapter": 8, "type": "create", "file": "tests/test_service.py",
+    "title": "A fresh, temporary store for every test",
+    "message": "Create test_service.py. setUp runs before each test and gives it a service with its own empty file in a temporary folder; tearDown deletes that folder afterwards.",
+    "ops": [{"op": "create", "text": [
+      "import tempfile",
+      "import unittest",
+      "from pathlib import Path",
+      "",
+      "from tasks.service import TaskNotFound, TaskService",
+      "from tasks.storage import JsonStore",
+      "",
+      "",
+      "class TaskServiceTest(unittest.TestCase):",
+      "    def setUp(self):",
+      "        self.tmp = tempfile.TemporaryDirectory()",
+      "        self.service = TaskService(JsonStore(Path(self.tmp.name) / \"tasks.json\"))",
+      "",
+      "    def tearDown(self):",
+      "        self.tmp.cleanup()"
+    ]}],
+    "details": {
+      "why": {"text": "Tests must never touch your real to-do list, and must not affect each other.", "source": "inferred"},
+      "goal": "Every test starts from a clean slate.",
+      "how_it_works": "This is where passing the store into TaskService (step 19) pays off: we simply hand it a store that points to a temporary file.",
+      "concepts": [
+        {"term": "setUp / tearDown", "explain": "Methods unittest runs before and after every single test method."},
+        {"term": "Temporary directory", "explain": "A folder the operating system creates in a scratch location; cleanup() deletes it."}
+      ]
+    }
+  },
+  {
+    "id": "s047", "chapter": 8, "type": "test", "file": "tests/test_service.py",
+    "title": "Test: ids go up",
+    "message": "The first task gets number 1, the second number 2.",
+    "ops": [{"op": "append", "text": [
+      "",
+      "    def test_add_gives_increasing_ids(self):",
+      "        first = self.service.add(\"Buy milk\")",
+      "        second = self.service.add(\"Walk dog\")",
+      "        self.assertEqual((first.id, second.id), (1, 2))"
+    ]}],
+    "details": {
+      "why": {"text": "Numbering is what users type in `done` and `rm`, so it must be predictable.", "source": "inferred"},
+      "goal": "Lock in the numbering rule.",
+      "concepts": [{"term": "assertEqual", "explain": "Fails the test, showing both values, if they are not equal."}]
+    }
+  },
+  {
+    "id": "s048", "chapter": 8, "type": "test", "file": "tests/test_service.py",
+    "title": "Test: tasks survive a restart",
+    "message": "Add a task, then create a brand new service on the same file, as if the app had been closed and opened again. The task must still be there.",
+    "ops": [{"op": "append", "text": [
+      "",
+      "    def test_tasks_survive_a_restart(self):",
+      "        self.service.add(\"Buy milk\")",
+      "        reopened = TaskService(JsonStore(self.service.store.path))",
+      "        self.assertEqual([t.title for t in reopened.list_tasks()], [\"Buy milk\"])"
+    ]}],
+    "details": {
+      "why": {"text": "This checks storage and the model's JSON format together, end to end.", "source": "inferred"},
+      "goal": "Prove persistence works."
+    }
+  },
+  {
+    "id": "s049", "chapter": 8, "type": "test", "file": "tests/test_service.py",
+    "title": "Test: finishing and filtering",
+    "message": "Finish task 1 and check that the pending list only contains task 2.",
+    "ops": [{"op": "append", "text": [
+      "",
+      "    def test_complete_and_filter_pending(self):",
+      "        self.service.add(\"Buy milk\")",
+      "        self.service.add(\"Walk dog\")",
+      "        self.service.complete(1)",
+      "        self.assertEqual([t.title for t in self.service.list_tasks(pending_only=True)], [\"Walk dog\"])"
+    ]}],
+    "details": {
+      "why": {"text": "One test covering two rules that only make sense together.", "source": "inferred"},
+      "goal": "Check complete() and the pending filter."
+    }
+  },
+  {
+    "id": "s050", "chapter": 8, "type": "test", "file": "tests/test_service.py",
+    "title": "Test: unknown numbers raise TaskNotFound",
+    "message": "Finishing a task that doesn't exist must raise our own error, not crash some other way.",
+    "ops": [{"op": "append", "text": [
+      "",
+      "    def test_unknown_id_raises(self):",
+      "        with self.assertRaises(TaskNotFound):",
+      "            self.service.complete(99)"
+    ]}],
+    "details": {
+      "why": {"text": "The CLI relies on exactly this error type to print its friendly message (step 42).", "source": "code"},
+      "goal": "Protect the contract between service and CLI.",
+      "concepts": [{"term": "assertRaises", "explain": "Used with `with`: the test passes only if the code inside raises that error."}]
+    }
+  },
+  {
+    "id": "s051", "chapter": 8, "type": "run",
+    "title": "Run the tests",
+    "message": "Run all tests with one command. Four dots and OK mean every check passed.",
+    "checkpoint": {"cmd": "python3 -m unittest -v", "expect": ["Ran 4 tests", "OK"]},
+    "details": {
+      "why": {"text": "From now on, run this after every change.", "source": "inferred"},
+      "goal": "A green test run.",
+      "concepts": [{"term": "Test discovery", "explain": "unittest finds files named test*.py in packages and runs every method whose name starts with test."}]
+    }
+  },
+  {
+    "id": "s052", "chapter": 9, "type": "edit", "file": "tasks/service.py", "section": "Input validation",
+    "title": "Reject empty titles",
+    "message": "Returning to service.py: trim spaces from the title, and refuse to add a task whose title is empty.",
+    "ops": [{"op": "insert_after", "anchor": "    def add(self, title: str) -> Task:\n", "text": [
+      "        title = title.strip()",
+      "        if not title:",
+      "            raise ValueError(\"title must not be empty\")"
+    ]}],
+    "details": {
+      "why": {"text": "`tasks add \"  \"` would otherwise create an invisible task you can't recognise in the list.", "source": "inferred"},
+      "goal": "Only meaningful tasks get stored.",
+      "concepts": [{"term": "ValueError", "explain": "Python's built-in error for \"right type, wrong value\", a good fit for an empty title."}],
+      "used_later": [{"step": "s053"}, {"step": "s054"}]
+    }
+  },
+  {
+    "id": "s053", "chapter": 9, "type": "test", "file": "tests/test_service.py", "section": "Input validation",
+    "title": "Test the new rule",
+    "message": "Every new rule gets a test: a title of only spaces must be rejected.",
+    "ops": [{"op": "append", "text": [
+      "",
+      "    def test_empty_title_is_rejected(self):",
+      "        with self.assertRaises(ValueError):",
+      "            self.service.add(\"   \")"
+    ]}],
+    "details": {
+      "why": {"text": "Writing the test right after the rule documents why the rule exists.", "source": "inferred"},
+      "goal": "Keep the validation from silently disappearing later."
+    }
+  },
+  {
+    "id": "s054", "chapter": 9, "type": "edit", "file": "tasks/cli.py", "section": "Input validation",
+    "title": "Show the validation error nicely",
+    "message": "Back in cli.py, catch ValueError the same way as TaskNotFound: print the reason and exit with code 1.",
+    "ops": [{"op": "insert_after", "anchor": "        return 1\n", "text": [
+      "    except ValueError as e:",
+      "        print(f\"Error: {e}\", file=sys.stderr)",
+      "        return 1"
+    ]}],
+    "details": {
+      "why": {"text": "The service says what is wrong; the CLI decides how to show it.", "source": "inferred"},
+      "goal": "A clear message for invalid input."
+    }
+  },
+  {
+    "id": "s055", "chapter": 9, "type": "edit", "file": "tasks/storage.py", "section": "Configuration",
+    "title": "Choose where tasks are stored",
+    "message": "Store tasks in your home folder by default, so `tasks` works the same from any folder. The TASKS_FILE environment variable can point somewhere else.",
+    "ops": [
+      {"op": "insert_after", "anchor": "import json\n", "text": ["import os"]},
+      {"op": "insert_after", "anchor": "from .models import Task\n", "text": [
+        "",
+        "DEFAULT_PATH = Path.home() / \".tasks.json\"",
+        "",
+        "",
+        "def default_path() -> Path:",
+        "    return Path(os.environ.get(\"TASKS_FILE\", DEFAULT_PATH))"
+      ]}
+    ],
+    "decision": true,
+    "details": {
+      "why": {"text": "With a file in the current folder, running the app in a different folder showed a different, empty list.", "source": "inferred"},
+      "goal": "One list per user, configurable without changing code.",
+      "alternatives": [
+        {"option": "A --file option on every command", "why_not": "You would have to type it every time. An environment variable is set once.", "source": "inferred"},
+        {"option": "A config file", "why_not": "Overkill for a single setting.", "source": "inferred"}
+      ],
+      "concepts": [
+        {"term": "Environment variable", "explain": "A named setting the terminal passes to every program it starts, e.g. TASKS_FILE=/tmp/t.json. Programs read them with os.environ."},
+        {"term": "Home folder", "explain": "Your personal folder (/home/you or C:\\Users\\you). Path.home() finds it on any system."}
+      ],
+      "used_later": [{"step": "s056"}, {"step": "s057"}]
+    }
+  },
+  {
+    "id": "s056", "chapter": 9, "type": "edit", "file": "tasks/storage.py", "section": "Configuration",
+    "title": "Make the path optional",
+    "message": "JsonStore() without a path now uses the default; tests still pass their own temporary path.",
+    "ops": [{"op": "replace", "find": "    def __init__(self, path: Path):\n        self.path = Path(path)\n", "text": [
+      "    def __init__(self, path: Path | None = None):",
+      "        self.path = Path(path) if path else default_path()"
+    ]}],
+    "details": {
+      "why": {"text": "Callers that don't care get the sensible default; callers that do (tests) stay in control.", "source": "code"},
+      "goal": "A convenient default without losing testability.",
+      "concepts": [{"term": "Path | None", "explain": "A type hint meaning \"a Path, or None (nothing)\". This syntax needs Python 3.10+."}]
+    }
+  },
+  {
+    "id": "s057", "chapter": 9, "type": "edit", "file": "tasks/cli.py", "section": "Configuration",
+    "title": "Let storage pick the file",
+    "message": "In cli.py, create JsonStore() without a path, and remove the import we no longer need.",
+    "ops": [
+      {"op": "replace", "find": "    service = TaskService(JsonStore(Path(\".tasks.json\")))\n", "text": ["    service = TaskService(JsonStore())"]},
+      {"op": "delete", "find": "from pathlib import Path\n"}
+    ],
+    "details": {
+      "why": {"text": "Choosing the file is a storage decision, so the CLI shouldn't know about it.", "source": "inferred"},
+      "goal": "The CLI only wires the parts together."
+    }
+  },
+  {
+    "id": "s058", "chapter": 9, "type": "edit", "file": "tasks/storage.py", "section": "Safety",
+    "title": "Never leave a half-written file",
+    "message": "Write to a temporary file first, then swap it in place of the real one in a single step. If the computer crashes mid-write, your old list is still intact.",
+    "ops": [
+      {"op": "replace", "find": "        with self.path.open(\"w\", encoding=\"utf-8\") as f:\n", "text": [
+        "        tmp = self.path.with_suffix(\".tmp\")",
+        "        with tmp.open(\"w\", encoding=\"utf-8\") as f:"
+      ]},
+      {"op": "insert_after", "anchor": "            json.dump([t.to_dict() for t in tasks], f, indent=2)\n", "text": ["        tmp.replace(self.path)"]}
+    ],
+    "decision": true,
+    "details": {
+      "why": {"text": "Opening with \"w\" empties the file immediately; a crash before json.dump finishes would lose every task.", "source": "inferred"},
+      "goal": "Saving either fully succeeds or changes nothing.",
+      "alternatives": [
+        {"option": "Write directly (as before)", "why_not": "Simple, but a crash or full disk at the wrong moment destroys the list.", "source": "inferred"},
+        {"option": "File locking", "why_not": "Protects against two programs writing at once, which a personal to-do list doesn't need.", "source": "inferred"}
+      ],
+      "concepts": [{"term": "Atomic write", "explain": "A change that happens completely or not at all. Renaming a file over another is atomic on common file systems."}]
+    }
+  },
+  {
+    "id": "s059", "chapter": 9, "type": "edit", "file": "pyproject.toml", "section": "Packaging",
+    "title": "Install it as a real command",
+    "message": "Declare a `tasks` command in pyproject.toml. After `pip install -e .` you can type `tasks list` instead of `python -m tasks list`.",
+    "ops": [{"op": "append", "text": ["", "[project.scripts]", "tasks = \"tasks.cli:main\""]}],
+    "command": {"cmd": "pip install -e .\ntasks list", "output": "[ ] 1. Buy milk", "label": "On your machine (not run by the replay)"},
+    "details": {
+      "why": {"text": "A short command is what makes a CLI pleasant to use every day.", "source": "inferred"},
+      "goal": "A `tasks` command on your PATH.",
+      "how_it_works": "\"tasks.cli:main\" means: import tasks.cli and call its main function. pip creates a small launcher script for it.",
+      "concepts": [
+        {"term": "Entry point (console script)", "explain": "A command that pip creates when installing a package; it calls a Python function you name."},
+        {"term": "pip install -e .", "explain": "Installs the project in the current folder in editable mode: code changes take effect without reinstalling."}
+      ]
+    }
+  },
+  {
+    "id": "s060", "chapter": 9, "type": "edit", "file": "README.md", "section": "Packaging",
+    "title": "Document how to use it",
+    "message": "Finish the README with example commands and where the data lives.",
+    "ops": [{"op": "append", "text": [
+      "",
+      "    python -m tasks add \"Buy milk\"",
+      "    python -m tasks list",
+      "    python -m tasks done 1",
+      "",
+      "Tasks are stored in `~/.tasks.json`; set `TASKS_FILE` to use another file."
+    ]}],
+    "details": {
+      "why": {"text": "The storage location and TASKS_FILE are invisible unless written down.", "source": "inferred"},
+      "goal": "A newcomer can use the app from the README alone."
+    }
+  },
+  {
+    "id": "s061", "chapter": 9, "type": "run",
+    "title": "Check the finished app",
+    "message": "Use a custom file via TASKS_FILE, see an empty title rejected, look inside the JSON file, and run the full test suite.",
+    "checkpoint": {"cmd": "TASKS_FILE=./my-tasks.json python3 -m tasks add \"  \"\nTASKS_FILE=./my-tasks.json python3 -m tasks add \"Read a book\"\ncat my-tasks.json\npython3 -m unittest", "expect": ["Error: title must not be empty", "Added #1: Read a book", "\"title\": \"Read a book\"", "Ran 5 tests", "OK"]},
+    "details": {
+      "why": {"text": "Exercises every second-pass feature at once.", "source": "inferred"},
+      "goal": "Confidence that the final version works."
+    }
+  },
+  {
+    "id": "s062", "chapter": 10, "type": "recap",
+    "title": "The whole app on one page",
+    "message": "Each part of the first diagram is now a file with one job. Hover any box to recall what it does.",
+    "diagram": {
+      "add_nodes": [
+        {"id": "cli", "sub": "tasks/cli.py"},
+        {"id": "service", "sub": "tasks/service.py"},
+        {"id": "storage", "sub": "tasks/storage.py"},
+        {"id": "task", "sub": "tasks/models.py"},
+        {"id": "file", "sub": "~/.tasks.json or $TASKS_FILE"}
+      ],
+      "highlight": ["cli", "service", "storage", "task"]
+    },
+    "bullets": [
+      "models.py: what a task is (Task) and its JSON format",
+      "storage.py: where tasks live and how they are saved safely (JsonStore)",
+      "service.py: the rules (TaskService, TaskNotFound)",
+      "cli.py: commands, output and friendly errors (main)",
+      "tests/: five tests guarding the rules"
+    ],
+    "details": {
+      "goal": "Connect the big picture to the real files.",
+      "why": {"text": "The order we built in (data, then storage, rules, interface) follows the dependencies: each file only uses files built before it.", "source": "code"}
+    }
+  },
+  {
+    "id": "s063", "chapter": 10, "type": "recap",
+    "title": "Where to go next",
+    "message": "Open the Architecture tab to see every file, class and function and how they connect. Then try extending the app yourself.",
+    "bullets": [
+      "Add a due date: a new field in Task, an option in cli.py, and a test",
+      "Sort the list: unfinished first, then by creation time",
+      "Swap JsonStore for an SQLite store: only storage.py should change",
+      "Colour the output: green for done, using ANSI escape codes"
+    ],
+    "details": {
+      "goal": "Practise by changing one layer at a time.",
+      "why": {"text": "Each idea touches a different part, which shows how the separation from step 4 pays off.", "source": "inferred"}
+    }
+  }
+]

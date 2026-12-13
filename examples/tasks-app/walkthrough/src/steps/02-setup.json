@@ -1,0 +1,85 @@
+[
+  {
+    "id": "s009", "chapter": 2, "type": "command",
+    "title": "Create the project folder",
+    "message": "Make an empty folder for the project and turn on git in it. Git will record every change we make from now on.",
+    "command": {"cmd": "mkdir tasks-app\ncd tasks-app\ngit init", "output": "Initialized empty Git repository in /home/you/tasks-app/.git/"},
+    "details": {
+      "why": {"text": "Version control from the first minute means you can always see what changed and undo mistakes.", "source": "inferred"},
+      "goal": "A clean, tracked starting point.",
+      "concepts": [
+        {"term": "Git", "explain": "A version control tool: it saves snapshots (commits) of your files so you can compare and restore earlier versions."},
+        {"term": "Repository", "explain": "A folder whose history git tracks. `git init` creates the hidden .git folder where the history lives."}
+      ]
+    }
+  },
+  {
+    "id": "s010", "chapter": 2, "type": "command",
+    "title": "Check your Python version",
+    "message": "We need Python 3.10 or newer. Check what you have.",
+    "command": {"cmd": "python3 --version", "output": "Python 3.12.3"},
+    "details": {
+      "why": {"text": "The code uses the `Path | None` way of writing \"a path or nothing\", which only works from Python 3.10.", "source": "code"},
+      "goal": "Avoid confusing errors later caused by an old Python.",
+      "concepts": [{"term": "python3", "explain": "The command that starts Python 3. On Windows it is often just `python` or `py`."}]
+    }
+  },
+  {
+    "id": "s011", "chapter": 2, "type": "create", "file": ".gitignore",
+    "title": "Tell git what to ignore",
+    "message": "Python creates cache files when it runs your code. List them in .gitignore so git never saves them.",
+    "ops": [{"op": "create", "text": ["__pycache__/", "*.pyc"]}],
+    "details": {
+      "why": {"text": "Cache files are rebuilt automatically and differ between computers; committing them only adds noise.", "source": "inferred"},
+      "goal": "Keep the repository to files a human wrote.",
+      "concepts": [
+        {"term": ".gitignore", "explain": "A text file listing names or patterns (like *.pyc) that git should pretend do not exist."},
+        {"term": "__pycache__", "explain": "A folder where Python stores pre-compiled versions of your files (.pyc) so they start faster next time."}
+      ],
+      "used_later": [{"step": "s025", "note": "we add our data file here"}]
+    }
+  },
+  {
+    "id": "s012", "chapter": 2, "type": "create", "file": "pyproject.toml",
+    "title": "Describe the project",
+    "message": "pyproject.toml is the project's ID card: its name, version, and which Python it needs. Tools like pip read it to install the app.",
+    "ops": [{"op": "create", "text": ["[project]", "name = \"tasks\"", "version = \"0.1.0\"", "description = \"A tiny command-line to-do list\"", "requires-python = \">=3.10\""]}],
+    "decision": true,
+    "details": {
+      "why": {"text": "It is the standard place for Python project settings, so any tool knows where to look.", "source": "inferred"},
+      "goal": "Make the folder an installable Python project.",
+      "alternatives": [
+        {"option": "setup.py", "why_not": "The older way: a Python script instead of a settings file. Still works, but new projects use pyproject.toml.", "source": "inferred"},
+        {"option": "requirements.txt only", "why_not": "That file just lists packages to install. We have none, and it cannot describe the project itself.", "source": "inferred"}
+      ],
+      "concepts": [{"term": "TOML", "explain": "A simple settings-file format: [sections] and key = value lines."}],
+      "used_later": [{"step": "s059", "note": "we add the `tasks` command here"}]
+    }
+  },
+  {
+    "id": "s013", "chapter": 2, "type": "create", "file": "README.md",
+    "title": "Start the README",
+    "message": "Every project gets a README: the first file people read. One sentence is enough for now.",
+    "ops": [{"op": "create", "text": ["# tasks", "", "A tiny command-line to-do list that keeps your tasks in a JSON file."]}],
+    "details": {
+      "why": {"text": "Code hosts like GitHub show README.md on the project's front page.", "source": "inferred"},
+      "goal": "Say what the project is in one line.",
+      "concepts": [{"term": "Markdown (.md)", "explain": "Plain text with light formatting: `#` makes a heading, indented lines become code."}],
+      "used_later": [{"step": "s060", "note": "we add usage examples"}]
+    }
+  },
+  {
+    "id": "s014", "chapter": 2, "type": "create", "file": "tasks/__init__.py",
+    "title": "Create the app's package",
+    "message": "Make a folder called `tasks` with an __init__.py file inside. That file turns the folder into a package: something Python can import.",
+    "ops": [{"op": "create", "text": ["\"\"\"A tiny command-line to-do list.\"\"\"", "", "__version__ = \"0.1.0\""]}],
+    "details": {
+      "why": {"text": "Splitting the app into several files only works if Python can import them from one another, and a package is how it finds them.", "source": "inferred"},
+      "goal": "A home for all the app's code.",
+      "concepts": [
+        {"term": "Package", "explain": "A folder of Python files that you can import as one unit, e.g. `from tasks.models import Task`."},
+        {"term": "Docstring", "explain": "A string in triple quotes at the top of a file, class or function. It documents what that thing is for."}
+      ]
+    }
+  }
+]
