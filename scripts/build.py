@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import base64
 import difflib
+import glob
 import hashlib
 import html as html_lib
 import json
@@ -33,6 +34,7 @@ from ops import app_root, load_json, load_sources, replay, sources_hash  # noqa:
 from safety import SECRET_RX, UnsafePath, safe_repo_file  # noqa: E402
 
 TEMPLATE = os.path.join(HERE, "..", "assets", "viewer.html")
+MTIME_SLACK = 2  # seconds: file timestamps can be slightly out of order for files written ms apart
 EDGE_KINDS = ("imports", "calls", "uses", "inherits")
 CSP = ("default-src 'none'; script-src '{hash}'; style-src 'unsafe-inline'; img-src data:; "
        "connect-src 'none'; font-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'")
@@ -137,6 +139,22 @@ def unknown_ids(arch, ids, inv):
     return out
 
 
+def output_path(out, root):
+    """The page must be an .html file inside the app: meta.json cannot make build.py write anywhere else."""
+    real, root_real = os.path.realpath(out), os.path.realpath(root)
+    if not real.lower().endswith(".html") or os.path.commonpath([real, root_real]) != root_real:
+        sys.exit(f"output must be an .html file inside the app folder (got {out})")
+    if os.path.islink(out):
+        sys.exit(f"output {out} is a symlink: remove it first")
+    return real
+
+
+def report_is_fresh(report_path, src):
+    """The report must be newer than meta.json and every step file (a copied or hand-written one is not)."""
+    inputs = [os.path.join(src, "meta.json")] + glob.glob(os.path.join(src, "steps", "*.json"))
+    return os.path.getmtime(report_path) + MTIME_SLACK >= max(os.path.getmtime(p) for p in inputs)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("src_dir")
@@ -157,6 +175,8 @@ def main():
             sys.exit("replay-report.json shows errors: fix them, or build a draft with --allow-errors")
         if report.get("sources_hash") != sources_hash(meta, steps):
             sys.exit("meta.json or the steps changed since the last replay: run replay.py --run again")
+        if not report_is_fresh(report_path, src):
+            sys.exit("replay-report.json is older than meta.json or the steps: run replay.py again")
         if any(s.get("checkpoint") for s in steps) and not report.get("checkpoints_ran"):
             sys.exit("checkpoints never ran for these steps: run replay.py --run (after the user approves)")
 
@@ -200,14 +220,14 @@ def main():
     if "/*__DATA__*/" not in html:
         sys.exit("template marker /*__DATA__*/ not found")
     html = html.replace("/*__DATA__*/", payload, 1)
-    title = html_lib.escape(str(meta.get("title", "Walkthrough")))
+    title = html_lib.escape(re.sub(r"\s+", " ", str(meta.get("title", "Walkthrough"))).strip())
     html = html.replace("<title>Walkthrough</title>", f"<title>{title}</title>", 1)
     m = re.search(r"<script>(.*?)</script>", html, re.S)  # the viewer's only executable script
     if not m or "__CSP__" not in html:
         sys.exit("template: main <script> or the __CSP__ marker not found")
     digest = base64.b64encode(hashlib.sha256(m.group(1).encode("utf-8")).digest()).decode()
     html = html.replace("__CSP__", CSP.format(hash="sha256-" + digest), 1)
-    out = args.out or os.path.join(src, meta.get("output", "../index.html"))
+    out = output_path(args.out or os.path.join(src, meta.get("output", "../index.html")), root)
     with open(out, "w", encoding="utf-8") as f:
         f.write(html)
     print(f"wrote {out} ({len(html) // 1024} KB): {len(steps)} steps, {len(outline)} chapters, "

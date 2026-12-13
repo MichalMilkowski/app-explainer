@@ -671,7 +671,7 @@ function archNodeHtml(id) {
   const wrap = $("archwrap"), edges = wrap.__edges || [];
   const out = edges.filter(e => e.from === id).map(e => AN.get(e.to)), inn = edges.filter(e => e.to === id).map(e => AN.get(e.from));
   const nm = x => x ? esc(x.kind === "folder" ? x.path + "/" : x.qualname || x.name) : "?";
-  let h = `<div class="pk">${esc(KIND_LABEL[n.kind] || n.kind)}${n.path && n.kind !== "folder" ? " · " + esc(n.path) + (n.line ? ":" + n.line : "") : ""}</div><div class="pt">${esc(n.qualname || (n.kind === "folder" ? (n.path === "." ? "(project root)" : n.path + "/") : n.name))}</div>`;
+  let h = `<div class="pk">${esc(KIND_LABEL[n.kind] || n.kind)}${n.path && n.kind !== "folder" ? " · " + esc(n.path) + (n.line ? ":" + esc(n.line) : "") : ""}</div><div class="pt">${esc(n.qualname || (n.kind === "folder" ? (n.path === "." ? "(project root)" : n.path + "/") : n.name))}</div>`;
   if (n.signature) h += `<div class="sig mono">${esc(n.signature)}</div>`;
   if (n.role) h += `<p><b>Role:</b> ${esc(n.role)}</p>`;
   h += n.explain ? `<p>${esc(n.explain)}</p>${n.explain_source === "docstring" ? `<p class="empty">(from the code's own docstring)</p>` : ""}` : `<p class="empty">No explanation written for this yet.</p>`;
@@ -684,7 +684,7 @@ function archEdgeHtml(e) {
   const a = AN.get(e.from) || {name: e.from}, b = AN.get(e.to) || {name: e.to};
   const nm = x => esc(x.kind === "folder" ? x.path + "/" : x.qualname || x.name);
   const verb = {imports: "imports", calls: "calls", uses: "uses", inherits: "inherits from"}[e.kind] || e.kind;
-  let h = `<div class="pk">${esc(e.kind)}${e.heuristic ? " · detected by pattern matching" : ""}</div><div class="pt">${nm(a)} ${verb} ${nm(b)}</div>`;
+  let h = `<div class="pk">${esc(e.kind)}${e.heuristic ? " · detected by pattern matching" : ""}</div><div class="pt">${nm(a)} ${esc(verb)} ${nm(b)}</div>`;
   if (e.explain) h += `<p>${esc(e.explain)}</p>`;
   if (e.pairs) h += `<p>Because:</p><ul>${e.pairs.map(p => `<li>${esc(AN.get(p.from).name)} → ${esc(AN.get(p.to).name)}${p.explain ? ": " + esc(p.explain) : ""}</li>`).join("")}</ul>`;
   if (!e.explain && !e.pairs) h += `<p class="empty">${{imports: "The first file loads code from the second.", calls: "The first runs the second.", uses: "The first creates or refers to the second (a class or type).", inherits: "The first is a special case of the second and gets all its behaviour."}[e.kind] || ""}</p>`;

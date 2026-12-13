@@ -13,24 +13,41 @@ import re
 # File names that are never read, copied or embedded. Matched case-insensitively against the base name and
 # the repo-relative path. Databases are included because they usually hold user data, not code.
 SECRET_PATTERNS = [
-    ".env", ".env.*", "*.env", ".envrc", "*.pem", "*.key", "*.p12", "*.pfx", "*.jks", "*.keystore",
-    "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*", "*credentials*", "*secret*", "*service-account*.json",
-    ".npmrc", ".pypirc", ".netrc", ".pgpass", ".git-credentials", ".htpasswd", "*.tfvars", "*.tfstate*",
-    "kubeconfig*", "*.kdbx", "*.ovpn", ".docker/config.json", "*.sqlite", "*.sqlite3", "*.db",
+    # environment and config files with credentials
+    ".env", ".env.*", "*.env", "*.env.*", ".envrc", ".npmrc", ".pypirc", ".yarnrc.yml", ".netrc", "_netrc",
+    ".pgpass", ".my.cnf", ".git-credentials", ".htpasswd", ".boto", ".s3cfg", "rclone.conf", ".aws/*",
+    ".docker/config.json", "kubeconfig*", "*.tfvars", "*.tfstate*", "local.settings.json",
+    "appsettings.*.json", "token.json", "auth.json", "*service-account*.json", "*credentials*", "*secret*",
+    # keys and keystores
+    "*.pem", "*.key", "*.p12", "*.pfx", "*.jks", "*.keystore", "*.ppk", "*.gpg", "*.asc", "*.kdbx", "*.ovpn",
+    "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*",
+    # shell and REPL history, databases and dumps (user data, often credentials)
+    "*_history", ".*_history", "*.sqlite", "*.sqlite3", "*.db", "*.db-*", "*.sql.gz", "*dump*.sql",
 ]
 # Templates that only hold placeholders, so they are safe and useful to explain.
-SECRET_ALLOW = [".env.example", ".env.sample", ".env.template"]
+SECRET_ALLOW = [".env.example", ".env.sample", ".env.template", "*.env.example"]
 
 # Well-known token formats. A match in the built page or a checkpoint output is treated as a leak.
 SECRET_RX = re.compile(
-    r"-----BEGIN [A-Z ]*PRIVATE KEY-----"
-    r"|\bAKIA[0-9A-Z]{16}\b"                      # AWS access key id
-    r"|\bgh[pousr]_[A-Za-z0-9]{36,}"              # GitHub tokens
+    r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----"
+    r"|PuTTY-User-Key-File"
+    r"|\bAKIA[0-9A-Z]{16}\b"                       # AWS access key id
+    r"|(?i:aws_secret_access_key)\s*[=:]\s*['\"]?[A-Za-z0-9/+]{40}"
+    r"|\bgh[pousr]_[A-Za-z0-9]{36,}"               # GitHub
     r"|\bgithub_pat_[A-Za-z0-9_]{40,}"
-    r"|\bxox[baprs]-[A-Za-z0-9-]{10,}"            # Slack
-    r"|\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}"    # OpenAI / Anthropic style
-    r"|\bAIza[0-9A-Za-z_-]{35}"                   # Google API key
+    r"|\bglpat-[\w-]{20,}"                         # GitLab
+    r"|\bxox[baprs]-[A-Za-z0-9-]{10,}"             # Slack
+    r"|hooks\.slack\.com/services/[\w/]+"
+    r"|\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}"     # OpenAI / Anthropic style
+    r"|\b[sr]k_(?:live|test)_[0-9A-Za-z]{16,}"     # Stripe
+    r"|\bnpm_[A-Za-z0-9]{36}"                      # npm
+    r"|\bpypi-[\w-]{50,}"                          # PyPI
+    r"|\bhf_[A-Za-z0-9]{30,}"                      # Hugging Face
+    r"|\bSG\.[\w-]{20,}\.[\w-]{40,}"               # SendGrid
+    r"|\bAIza[0-9A-Za-z_-]{35}"                    # Google API key
     r"|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}"  # JWT
+    r"|\b[a-z][a-z0-9+.-]*://[^/\s:@'\"<>]+:[^@\s/'\"<>]{3,}@"         # password inside a URL
+    r"|(?i:\bbearer)\s+[A-Za-z0-9._~+/-]{20,}=*"  # Authorization: Bearer <token>
 )
 
 
@@ -76,10 +93,26 @@ def contained_path(base, rel):
     return full
 
 
+def symlink_part(base, rel):
+    """The first part of rel (a file or any folder on the way) that is a symlink, or None."""
+    cur = base
+    for part in rel.replace("\\", "/").split("/"):
+        if not part or part == ".":
+            continue
+        cur = os.path.join(cur, part)
+        if os.path.islink(cur):
+            return os.path.relpath(cur, base)
+    return None
+
+
 def safe_repo_file(root, rel):
-    """Path of a repo file that may be read into the walkthrough: inside root and not secret-like."""
+    """Path of a repo file that may be read into the walkthrough: inside root, reached without symlinks,
+    and neither its name nor any folder on the way secret-like."""
     full = contained_path(root, rel)
-    if is_secret_name(rel):
+    link = symlink_part(root, rel)
+    if link:
+        raise UnsafePath(f"refusing to read through a symlink: {link}")
+    if is_secret_name(rel) or is_secret_name(os.path.relpath(full, os.path.realpath(root))):
         raise UnsafePath(f"refusing to read secret-like file: {rel}")
     return full
 

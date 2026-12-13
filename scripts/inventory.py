@@ -15,6 +15,7 @@ import ast
 import json
 import os
 import re
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -22,6 +23,7 @@ from safety import is_secret_name, match_any  # noqa: E402,F401  (match_any is r
 
 # Files above this size are almost always generated or minified; parsing them adds noise, not insight.
 MAX_SOURCE_BYTES = 400_000
+GIT_TIMEOUT = 30  # seconds for `git ls-files`; a larger repo than that is out of scope anyway
 
 IGNORE_DIRS = {".git", ".hg", ".svn", "node_modules", "venv", ".venv", "env", "__pycache__",
                "dist", "build", "target", ".next", ".nuxt", "coverage", ".idea", ".vscode",
@@ -51,13 +53,33 @@ def is_test(path):
             or re.search(r"[._-](test|spec)\.\w+$", base) is not None or base.endswith("_test.go"))
 
 
+def git_visible(root):
+    """Files git would show for root (tracked plus untracked, minus ignored), or None if not a git repo.
+
+    core.fsmonitor is forced off: a hostile repo's .git/config could otherwise make git run a command.
+    """
+    try:
+        r = subprocess.run(["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-C", root,
+                            "ls-files", "-co", "--exclude-standard", "-z"],
+                           capture_output=True, timeout=GIT_TIMEOUT, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if r.returncode != 0:
+        return None
+    return {p.decode("utf-8", "surrogateescape") for p in r.stdout.split(b"\0") if p}
+
+
 def scan(root, include, exclude):
     files, skipped = [], []
+    visible = git_visible(root)
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if d not in IGNORE_DIRS and not d.endswith(".egg-info"))
         for name in sorted(filenames):
             full = os.path.join(dirpath, name)
             rel = os.path.relpath(full, root).replace(os.sep, "/")
+            if visible is not None and rel not in visible:
+                skipped.append({"path": rel, "reason": "git-ignored"})
+                continue
             if include and not match_any(rel, include):
                 continue
             if exclude and match_any(rel, exclude):
@@ -128,10 +150,7 @@ def py_resolve(node, path, index):
 
 
 def py_symbols(path, text, index):
-    try:
-        tree = ast.parse(text)
-    except SyntaxError:
-        return [], [], []
+    tree = ast.parse(text)  # SyntaxError is handled by the caller (falls back to patterns)
     imports, symbols, raw_refs = [], [], []
     for node in ast.walk(tree):
         if isinstance(node, (ast.Import, ast.ImportFrom)):
@@ -203,6 +222,8 @@ SYMBOL_RES = {
               (r"^\s*(?:public\s+|private\s+|static\s+|override\s+)*func\s+(\w+)", "function")],
     "shell": [(r"^\s*(?:function\s+)?(\w+)\s*\(\)\s*\{", "function"), (r"^\s*function\s+(\w+)", "function")],
 }
+# fallback for Python files this interpreter cannot parse (e.g. newer syntax than the running Python)
+SYMBOL_RES["python"] = [(r"^\s*class\s+(\w+)", "class"), (r"^\s*(?:async\s+)?def\s+(\w+)", "method")]
 SYMBOL_RES["ts"] = SYMBOL_RES["js"]
 SYMBOL_RES["kotlin"] = SYMBOL_RES["java"]
 SYMBOL_RES["csharp"] = SYMBOL_RES["java"]
@@ -302,7 +323,7 @@ def other_symbols(lang, text):
                 symbols.append({"name": name, "kind": "class", "line": i, "signature": stripped})
             elif kind == "method":
                 if not current_class or indent <= class_indent:
-                    if lang in ("ruby",):
+                    if lang in ("ruby", "python"):
                         symbols.append({"name": name, "kind": "function", "line": i, "signature": stripped})
                     break
                 symbols.append({"name": f"{current_class}.{name}", "kind": "method", "parent": current_class,
@@ -331,6 +352,9 @@ def other_symbols(lang, text):
 
 def build(root, include, exclude):
     files, skipped = scan(root, include, exclude)
+    warnings = [f"{s['path']}: code file skipped as {s['reason']}; tell the user it will not be covered"
+                for s in skipped if LANG.get(os.path.splitext(s["path"])[1].lower()) in CODE_LANGS
+                and "secret" in s["reason"]]
     paths = [f["path"] for f in files]
     index = py_module_index(paths)
     ctx = {}
@@ -362,8 +386,15 @@ def build(root, include, exclude):
         with open(os.path.join(root, p), encoding="utf-8", errors="replace") as fh:
             text = fh.read()
         if f["lang"] == "python":
-            imports, symbols, raw_refs = py_symbols(p, text, index)
-            heuristic = False
+            try:
+                imports, symbols, raw_refs = py_symbols(p, text, index)
+                heuristic = False
+            except SyntaxError as e:
+                warnings.append(f"{p}: Python {sys.version_info[0]}.{sys.version_info[1]} could not parse it "
+                                f"({e.msg}, line {e.lineno}); symbols found by pattern matching, imports missing")
+                imports = []
+                symbols, raw_refs = other_symbols("python", text)
+                heuristic = True
         else:
             imports = []
             for rx in IMPORT_RES.get(f["lang"], []):
@@ -439,7 +470,7 @@ def build(root, include, exclude):
         langs[f["lang"]] = langs.get(f["lang"], 0) + (f.get("lines") or 0)
     # "root" is never the absolute path: inventory.json sits in the repo and may be committed
     return {"root": ".", "files": files, "skipped": skipped, "nodes": nodes,
-            "edges": edges, "entry_points": entry, "languages": langs,
+            "edges": edges, "entry_points": entry, "languages": langs, "warnings": warnings,
             "manifests": [f["path"] for f in files if f["manifest"]],
             "notes": "Python edges come from ast and are reliable. Edges marked heuristic come from "
                      "regex scanning: review them and fix them in architecture.json."}
@@ -448,7 +479,7 @@ def build(root, include, exclude):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("root")
-    ap.add_argument("-o", "--out", default="-")
+    ap.add_argument("-o", "--out", required=True, help="output file, or - for stdout (large)")
     ap.add_argument("--include", nargs="*", default=[])
     ap.add_argument("--exclude", nargs="*", default=[])
     args = ap.parse_args()
@@ -462,8 +493,10 @@ def main():
         code = [f for f in inv["files"] if f["lang"] in CODE_LANGS]
         print(f"{len(inv['files'])} files ({len(code)} code), "
               f"{sum(1 for n in inv['nodes'] if n['kind'] in ('class', 'function', 'method'))} symbols, "
-              f"{len(inv['edges'])} edges, {len(inv['skipped'])} skipped as secret-like -> {args.out}",
-              file=sys.stderr)
+              f"{len(inv['edges'])} edges, {len(inv['skipped'])} skipped (secret-like, symlink or git-ignored) "
+              f"-> {args.out}", file=sys.stderr)
+        for w in inv["warnings"]:
+            print(f"warn  {w}", file=sys.stderr)
 
 
 if __name__ == "__main__":

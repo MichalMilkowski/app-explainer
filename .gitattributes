@@ -1,0 +1,3 @@
+# Keep `git archive` release bundles to the skill itself
+tests/ export-ignore
+evals/ export-ignore

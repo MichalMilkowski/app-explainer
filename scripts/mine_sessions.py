@@ -11,8 +11,10 @@ named after its path with every non-alphanumeric character replaced by '-'. Only
 working directory is the app or a folder inside it are used: that encoding also matches sibling projects
 (/x/app and /x/app-v2), so the folder name alone is not trusted.
 
-Nothing beyond the list is read unless the user picked the session IDs. Tool outputs and shell command
-text are never included (they can hold secrets); only tool names, file paths and command descriptions.
+`list` reads this app's sessions to show date, first prompt and files edited, so the user can choose.
+Full transcripts are extracted only for the session IDs the user picked. Tool outputs, shell-mode
+output, subagent results, conversation summaries and shell command text are never included (they can
+hold secrets); only typed prompts, Claude's replies, tool names, file paths and command descriptions.
 Prompts and replies are redacted for well-known token formats, and the output folder gets a .gitignore
 entry for the extract so it is not committed by accident.
 """
@@ -32,6 +34,7 @@ from safety import ensure_gitignore, redact  # noqa: E402
 
 FIRST_PROMPT_CHARS = 160   # one line in the session list
 DEFAULT_MAX_CHARS = 1500   # per prompt or reply in an extract: about a screen; long pastes are cut
+DESCRIPTION_CHARS = 120   # a Bash tool call's description is one short line; longer ones are cut
 MIN_ID_CHARS = 8           # session ids are UUIDs; 8 characters (as shown by `list`) are unique in practice
 
 
@@ -90,11 +93,23 @@ def user_text(msg):
     return ""
 
 
+# User records that are not typed prompts: tool output, shell-mode output, subagent results and reminders.
+NOT_PROMPT_PREFIXES = ("<command-", "<local-command", "<system-reminder", "Caveat:", "<bash-input",
+                       "<bash-stdout", "<bash-stderr", "<task-notification", "<persisted-output",
+                       "<agent-message", "<tool_use_error", "<user-memory-input")
+NOT_PROMPT_FLAGS = ("isMeta", "isSidechain", "isCompactSummary", "isVisibleInTranscriptOnly", "toolUseResult")
+
+
 def is_real_prompt(rec, text):
-    if rec.get("isMeta") or rec.get("isSidechain"):
+    """Only what the user typed. Everything else in a user record can hold tool output, so it is skipped."""
+    if any(rec.get(flag) for flag in NOT_PROMPT_FLAGS):
+        return False
+    msg = rec.get("message") or {}
+    content = msg.get("content")
+    if isinstance(content, list) and any(isinstance(x, dict) and x.get("type") == "tool_result" for x in content):
         return False
     t = text.strip()
-    return bool(t) and not t.startswith(("<command-", "<local-command", "<system-reminder", "Caveat:"))
+    return bool(t) and not t.startswith(NOT_PROMPT_PREFIXES)
 
 
 FILE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
@@ -148,8 +163,11 @@ def cmd_list(args):
         print(f"No Claude Code sessions found for {os.path.abspath(args.app_root)}")
         return
     print(f"{len(sessions)} session(s) for {os.path.abspath(args.app_root)}:\n")
+    width = MIN_ID_CHARS  # grow the shown id until every session's prefix is unique
+    while len({x["id"][:width] for x in sessions}) < len(sessions) and width < 36:
+        width += 4
     for n, s in enumerate(sessions, 1):
-        print(f"{n:>2}. {s['id'][:8]}  {fmt_date(s['start'])} → {fmt_date(s['end'])}  "
+        print(f"{n:>2}. {s['id'][:width]}  {fmt_date(s['start'])} → {fmt_date(s['end'])}  "
               f"{s['prompts']} prompts, {len(s['files_edited'])} files edited, {s['kb']} KB")
         if s["title"]:
             print(f"    title: {redact(s['title'])}")
@@ -202,7 +220,7 @@ def cmd_extract(args):
                             out.append(f"- `{item['name']}` {os.path.relpath(fp, root)}\n")
                         elif item.get("name") == "Bash":
                             # the description only: command text can hold tokens (export KEY=..., curl -H ...)
-                            desc = str(inp.get("description") or "(command not shown)")[:120]
+                            desc = str(inp.get("description") or "(command not shown)")[:DESCRIPTION_CHARS]
                             out.append(f"- `Bash` {redact(desc)}\n")
     text = "".join(out)
     if args.out == "-":

@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.2.0 (2026-12-14)
+
+Security
+- `build.py` writes only an `.html` file inside the app, and titles are single-line: `meta.json` can no longer write files elsewhere. `build.py` is no longer pre-approved in `allowed-tools`.
+- `copy` refuses any path that goes through a symlink, and checks the resolved name against the secret list.
+- `meta.app_root` must be the app folder that holds the walkthrough (not `/`, home or a parent folder).
+- Session extracts skip shell-mode output, subagent results, tool results and conversation summaries; `list` lengthens ids until they are unique.
+- Checkpoints: the approval code is a fingerprint of every command and setting (env, timeout, exit code, links, sandbox); `--run --approve CODE` replaces `--run --yes` and refuses if anything changed. On Linux with `unshare`, checkpoints get their own user/PID/network namespaces (no network, no view of other processes, nothing outlives them). `replay.py` restarts itself with a minimal environment. Output goes to a file, so a lingering child cannot hang a run, and temp folders are always removed. The docs say plainly that this is not a full sandbox.
+- `link` refuses `.git`/`.hg`/`.svn`, symlinks and folders that resolve outside the app.
+- More secret file names (shell history, `.aws/*`, `rclone.conf`, `*.ppk`, dumps, …) and token formats (Stripe, GitLab, npm, PyPI, Hugging Face, SendGrid, PGP, PuTTY, Bearer, passwords in URLs).
+- `build.py` refuses a replay report older than `meta.json` or the steps. SKILL.md treats an existing `walkthrough/` folder as untrusted. git runs with `core.fsmonitor` off.
+- SECURITY.md with private reporting instructions.
+
+Skill quality
+- `allowed-tools` uses the documented `"${CLAUDE_SKILL_DIR}/…"` form; `references/sources.md` no longer contains commands that depend on substitution.
+- Accurate wording about what is read before the user opts in to sessions.
+- Workflow stages are "phases" (a "step" is always a walkthrough step); a fallback when AskUserQuestion is unavailable; a near-miss boundary in the description.
+- `inventory.py` follows git's ignore rules, warns about Python files it cannot parse (with a pattern fallback) and about code files skipped as secret-like; `-o` is required.
+- Checkpoint fields are validated by the linter instead of crashing the run.
+- Evals: trigger queries (`evals/trigger-queries.json`), a `creator` case with fake sessions, and a JavaScript app; the Flask eval no longer depends on Flask being installed.
+- 30 unit tests; `tests/smoke.sh` checks for Python 3.10+.
+
 ## 1.1.0 (2026-12-13)
 
 Security
@@ -19,6 +41,6 @@ Skill quality
 - Builds are reproducible (sorted edges); `inventory.json` no longer stores the absolute path.
 - Unit tests (`tests/test_scripts.py`), a smoke test (`tests/smoke.sh`) and eval scenarios (`evals/evals.json`).
 
-## 1.0.0
+## 1.0.0 (2026-12-13)
 
 Initial public release.

@@ -1,0 +1,7 @@
+{
+  "name": "js-todo",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {"test": "node --test"},
+  "description": "A tiny to-do list module with a command line front end"
+}

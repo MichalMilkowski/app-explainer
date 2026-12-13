@@ -13,3 +13,8 @@ __pycache__/
 
 # Eval run output (skill-creator)
 *-workspace/
+
+# OS and tooling
+.DS_Store
+.venv/
+*.egg-info/

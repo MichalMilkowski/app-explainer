@@ -44,6 +44,10 @@ STEP_TYPES = {"overview", "diagram", "concept", "command", "create", "edit", "de
               "run", "test", "checkpoint", "recap"}
 
 
+# src lives at <app>/walkthrough/src: app_root may not point higher, where it would expose sibling projects
+MAX_SRC_DEPTH = 2
+
+
 class OpError(Exception):
     pass
 
@@ -86,7 +90,17 @@ def load_sources(src_dir):
 
 
 def app_root(src_dir, meta):
-    return os.path.normpath(os.path.join(src_dir, meta.get("app_root", "../..")))
+    """The app folder (meta.app_root, relative to src). The walkthrough must live inside the app it describes,
+    so meta.json cannot point the scripts at another folder (your home, /etc, another project)."""
+    root = os.path.normpath(os.path.join(src_dir, meta.get("app_root", "../..")))
+    root_real, src_real = os.path.realpath(root), os.path.realpath(src_dir)
+    if root_real in ("/", os.path.realpath(os.path.expanduser("~"))) or re.match(r"^[A-Za-z]:\\?$", root_real):
+        raise SystemExit(f"meta.app_root resolves to {root_real}: point it at the app folder, not a root or home")
+    depth = len(os.path.relpath(src_real, root_real).split(os.sep))
+    if os.path.commonpath([src_real, root_real]) != root_real or depth > MAX_SRC_DEPTH:
+        raise SystemExit("meta.app_root must be the app folder that holds the walkthrough (src at most "
+                         f"{MAX_SRC_DEPTH} levels below it, as in <app>/walkthrough/src); got {meta.get('app_root')!r}")
+    return root
 
 
 def _count(hay, needle):

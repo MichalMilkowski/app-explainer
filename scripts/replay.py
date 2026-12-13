@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Replay a walkthrough from an empty folder and check it rebuilds the real app.
 
-Usage: replay.py <src_dir> [--list-checkpoints] [--run --yes] [--only-checkpoint STEP_ID] [--keep]
+Usage: replay.py <src_dir> [--list-checkpoints] [--run --approve CODE] [--only-checkpoint STEP_ID] [--keep]
 
 Checks, in order:
   1. every operation applies cleanly (each anchor/find text occurs exactly once)
@@ -9,9 +9,12 @@ Checks, in order:
      (files listed in meta.not_built are allowed to be missing: generated files, assets, ...)
   3. with --run: at each step that has a "checkpoint", the folder as it is at that step is written to a
      temp dir and the checkpoint command is run; its output must contain the expected text.
-     Checkpoints execute shell commands and the app's own code. Show them first with --list-checkpoints;
-     --run refuses to start without --yes (given only after the user approved that exact list).
-     Commands get a minimal environment (no API keys or tokens) and an isolated HOME.
+     Checkpoints execute shell commands and the app's own code. --list-checkpoints prints every command and
+     setting plus an approval code (a fingerprint of all of it); --run needs --approve CODE, given only after
+     the user approved that list, and refuses if anything changed since.
+     Commands get a minimal environment (no API keys or tokens), an isolated HOME, and, where `unshare`
+     works, their own user/PID/network namespaces (no network, no view of other processes). They can still
+     read your files: this is not a full sandbox.
   4. lint: message length, missing details, broken step references, oversized code changes
 
 Writes <src_dir>/replay-report.json (used by build.py to show "verified" badges and real outputs).
@@ -22,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import hashlib
 import json
 import os
 import re
@@ -42,9 +46,14 @@ MAX_ADDED_LINES = 20       # one idea per step; above this the reader stops read
 OUTPUT_KEEP_CHARS = 6000   # tail of a checkpoint's output kept for the page (enough for a test summary)
 OUTPUT_SHOW_CHARS = 800    # tail printed to the terminal when a checkpoint fails
 DEFAULT_TIMEOUT = 120      # seconds per checkpoint command
+DIFF_LINES = 60            # lines of a repo-vs-walkthrough diff shown per file: enough to find the first mismatch
 # Variables checkpoint commands may see: enough to find interpreters and print text, no secrets.
 SAFE_ENV = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "TERM", "TZ", "SYSTEMROOT", "TMPDIR", "TEMP", "TMP")
 LINK_NAME = re.compile(r"[\w.-]+")
+VCS_DIRS = {".git", ".hg", ".svn"}  # linking these would let a checkpoint plant hooks in the real repo
+APPROVAL_CODE_CHARS = 12   # hex characters of the plan fingerprint the user approves
+SANDBOX_PROBE_TIMEOUT = 10  # seconds to check that unshare works here
+CLEAN_MARK = "APP_EXPLAINER_CLEAN_ENV"
 
 
 def compare(fs, root, meta):
@@ -66,7 +75,7 @@ def compare(fs, root, meta):
             diff = list(difflib.unified_diff(real.splitlines(True), fs[path].splitlines(True),
                                              "repo/" + path, "walkthrough/" + path, n=1))
             errors.append({"file": path, "error": "content differs from the repo",
-                           "diff": "".join(diff[:60])})
+                           "diff": "".join(diff[:DIFF_LINES])})
     for path in sorted(set(fs) - set(repo)):
         errors.append({"file": path, "error": "built by the walkthrough but not in the repo "
                                               "(delete it in a later step or add it to meta.exclude)"})
@@ -111,10 +120,34 @@ def lint(steps, meta):
             target = ref.get("step") if isinstance(ref, dict) else ref
             if target not in idset:
                 errors.append({"step": sid, "error": f"used_later points to unknown step {target}"})
+        cp = s.get("checkpoint")
+        if cp is not None:
+            for problem in checkpoint_problems(cp):
+                errors.append({"step": sid, "error": f"checkpoint: {problem}"})
         if audience == "creator" and s.get("ops") and not d.get("history"):
             warnings.append({"step": sid, "warning": "creator audience: details.history is empty "
                                                      "(say what the AI did, or 'no session record')"})
     return errors, warnings
+
+
+def checkpoint_problems(cp):
+    if not isinstance(cp, dict):
+        return ["must be an object"]
+    out = []
+    if not isinstance(cp.get("cmd"), str) or not cp["cmd"].strip():
+        out.append("cmd must be a non-empty string")
+    exp = cp.get("expect", [])
+    if not (isinstance(exp, str) or (isinstance(exp, list) and all(isinstance(e, str) for e in exp))):
+        out.append("expect must be a string or a list of strings")
+    t = cp.get("timeout", 1)
+    if isinstance(t, bool) or not isinstance(t, (int, float)) or t <= 0:
+        out.append("timeout must be a positive number of seconds")
+    if "exit" in cp and cp["exit"] is not None and (isinstance(cp["exit"], bool) or not isinstance(cp["exit"], int)):
+        out.append("exit must be an integer or null")
+    env = cp.get("env", {})
+    if not isinstance(env, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in env.items()):
+        out.append("env must map strings to strings")
+    return out
 
 
 def write_tree(fs, dest):
@@ -150,89 +183,185 @@ def clean_output(text, tmp):
     return redact(text)
 
 
+def sandbox_prefix(cfg, _cache={}):
+    """Command prefix that isolates a checkpoint, and its name.
+
+    With util-linux `unshare` (Linux, no root needed): a new user, PID and (unless meta.checkpoints.network
+    is true) network namespace. Commands cannot see or signal other processes (so they cannot read their
+    environment through /proc), have no network, and everything they start dies with the namespace.
+    They can still read your files: it is not a full sandbox. Elsewhere, or with sandbox "off": no prefix.
+    """
+    if cfg.get("sandbox", "auto") == "off" or os.name != "posix" or not shutil.which("unshare"):
+        return [], "none"
+    argv = ["unshare", "--user", "--map-root-user", "--pid", "--fork", "--mount-proc", "--kill-child"]
+    if not cfg.get("network"):
+        argv.append("--net")
+    key = tuple(argv)
+    if key not in _cache:
+        try:
+            ok = subprocess.run(argv + ["true"], capture_output=True, timeout=SANDBOX_PROBE_TIMEOUT).returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            ok = False
+        _cache[key] = ok
+    return (argv, "unshare" + ("" if cfg.get("network") else ", no network")) if _cache[key] else ([], "none")
+
+
+def resolve_links(cfg, root):
+    """meta.checkpoints.link: plain top-level folders of the app (not VCS folders, not symlinks)."""
+    out = []
+    root_abs = os.path.abspath(root)
+    root_real = os.path.realpath(root)
+    for name in cfg.get("link", []) or []:
+        if (not isinstance(name, str) or not LINK_NAME.fullmatch(name) or name in (".", "..")
+                or name.lower() in VCS_DIRS):
+            raise SystemExit(f"meta.checkpoints.link: {name!r} must be a plain folder name in the app root "
+                             f"(not {', '.join(sorted(VCS_DIRS))})")
+        src = os.path.join(root_abs, name)
+        if os.path.islink(src):
+            raise SystemExit(f"meta.checkpoints.link: {name} is a symlink; link only real folders of the app")
+        if not os.path.exists(src):
+            continue
+        real = os.path.realpath(src)
+        if os.path.commonpath([real, root_real]) != root_real:
+            raise SystemExit(f"meta.checkpoints.link: {name} resolves outside the app")
+        out.append((name, real))
+    return out
+
+
+def checkpoint_plan(steps, meta, root):
+    """Everything that decides what the checkpoints do. Its fingerprint is the approval code."""
+    cfg = meta.get("checkpoints", {}) or {}
+    _, sandbox = sandbox_prefix(cfg)
+    plan = {
+        "sandbox": sandbox,
+        "isolate_home": cfg.get("isolate_home", True),
+        "inherit_env": bool(cfg.get("inherit_env")),
+        "env": cfg.get("env") or {},
+        "timeout": cfg.get("timeout", DEFAULT_TIMEOUT),
+        "links": [{"name": n, "target": t} for n, t in resolve_links(cfg, root)],
+        "checkpoints": [{"step": s["id"], "title": s.get("title", ""), **s["checkpoint"]}
+                        for s in steps if isinstance(s.get("checkpoint"), dict)],
+    }
+    blob = json.dumps(plan, sort_keys=True, ensure_ascii=False)
+    return plan, hashlib.sha256(blob.encode("utf-8")).hexdigest()[:APPROVAL_CODE_CHARS]
+
+
+def list_checkpoints(plan, code):
+    cps = plan["checkpoints"]
+    print(f"{len(cps)} checkpoint command(s) would run, each in a temp copy of the app.")
+    print(f"  sandbox: {plan['sandbox']}"
+          + ("" if plan["sandbox"] != "none" else "  (WARNING: commands can see your other processes and the network)"))
+    print(f"  HOME: {'isolated temp folder' if plan['isolate_home'] else 'YOUR REAL HOME'};  environment: "
+          f"{'YOUR FULL ENVIRONMENT (API keys included)' if plan['inherit_env'] else 'minimal (' + ', '.join(SAFE_ENV[:3]) + ', ...)'}")
+    if plan["env"]:
+        print(f"  extra env for all: {json.dumps(plan['env'])}")
+    for link in plan["links"]:
+        print(f"  linked, WRITABLE by checkpoints: {link['name']} -> {link['target']}")
+    for c in cps:
+        extras = [f"timeout {c.get('timeout', plan['timeout'])}s",
+                  f"exit {'any' if c.get('exit', 0) is None else c.get('exit', 0)}"]
+        if c.get("env"):
+            extras.append(f"env {json.dumps(c['env'])}")
+        print(f"\n[{c['step']}] {c['title']}  ({'; '.join(extras)})")
+        for line in str(c.get("cmd", "")).split("\n"):
+            print(f"    $ {line}")
+    print(f"\napproval code: {code}")
+    print("Show this list to the user. Only after they approve it, run: replay.py <src> --run --approve " + code)
+
+
 def run_checkpoint(step, fs, root, meta, keep):
     cp = step["checkpoint"]
-    cfg = meta.get("checkpoints", {})
+    cfg = meta.get("checkpoints", {}) or {}
     tmp = tempfile.mkdtemp(prefix=f"walkthrough-{step['id']}-")
-    app = os.path.join(tmp, "app")
-    os.makedirs(app)
-    write_tree(fs, app)
-    for name in cfg.get("link", []):  # e.g. node_modules or .venv: symlinked, so checkpoints can write to them
-        if not LINK_NAME.fullmatch(name or "") or name in (".", ".."):
-            raise SystemExit(f"meta.checkpoints.link: {name!r} must be a plain folder name in the app root")
-        src = os.path.join(root, name)
-        if os.path.exists(src) and not os.path.exists(os.path.join(app, name)):
-            os.symlink(src, os.path.join(app, name))
-    home = None
-    if cfg.get("isolate_home", True):
-        home = os.path.join(tmp, "home")
-        os.makedirs(home)
-    env = checkpoint_env(cfg, cp, home)
-    cmd = cp["cmd"]
-    timeout = cp.get("timeout", cfg.get("timeout", DEFAULT_TIMEOUT))
-    posix = os.name == "posix"
-    # its own process group, so a timeout also stops servers or children the command started
-    proc = subprocess.Popen(cmd, shell=True, cwd=app, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            stdin=subprocess.DEVNULL, text=True, errors="replace", start_new_session=posix)
     try:
-        out, err = proc.communicate(timeout=timeout)
-        output, code = (out + err).strip(), proc.returncode
-    except subprocess.TimeoutExpired:
-        if posix:
+        app = os.path.join(tmp, "app")
+        os.makedirs(app)
+        write_tree(fs, app)
+        for name, real in resolve_links(cfg, root):  # e.g. node_modules or .venv
+            if not os.path.exists(os.path.join(app, name)):
+                os.symlink(real, os.path.join(app, name))
+        home = None
+        if cfg.get("isolate_home", True):
+            home = os.path.join(tmp, "home")
+            os.makedirs(home)
+        env = checkpoint_env(cfg, cp, home)
+        cmd = cp["cmd"]
+        timeout = cp.get("timeout", cfg.get("timeout", DEFAULT_TIMEOUT))
+        prefix, _ = sandbox_prefix(cfg)
+        posix = os.name == "posix"
+        argv = prefix + (["/bin/sh", "-c", cmd] if posix else ["cmd", "/c", cmd])
+        log_path = os.path.join(tmp, "output.log")
+        # output goes to a file, not a pipe: a child that keeps the pipe open cannot make the run hang
+        with open(log_path, "w+", encoding="utf-8", errors="replace") as log:
+            proc = subprocess.Popen(argv, cwd=app, env=env, stdout=log, stderr=subprocess.STDOUT,
+                                    stdin=subprocess.DEVNULL, start_new_session=posix)
             try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-        else:
-            proc.kill()
-        out, err = proc.communicate()
-        output, code = f"{(out + err).strip()}\ntimed out after {timeout}s".strip(), -1
-    output = clean_output(output, tmp)
-    expect = cp.get("expect", [])
-    expect = [expect] if isinstance(expect, str) else expect
-    missing = [e for e in expect if e not in output]
-    want_code = cp.get("exit", 0)
-    ok = not missing and (want_code is None or code == want_code)
-    if not keep:
-        shutil.rmtree(tmp, ignore_errors=True)
-    return {"cmd": cmd, "ok": ok, "exit": code, "output": output[-OUTPUT_KEEP_CHARS:], "missing": missing,
-            "dir": tmp if keep else None}
+                code = proc.wait(timeout=timeout)
+                timed_out = False
+            except subprocess.TimeoutExpired:
+                code, timed_out = -1, True
+            finally:
+                if posix:  # always: also stops servers or background children the command left behind
+                    try:
+                        os.killpg(proc.pid, signal.SIGKILL)
+                    except (ProcessLookupError, PermissionError):
+                        pass
+                else:
+                    proc.kill()
+                proc.wait()
+            log.seek(0)
+            output = log.read().strip()
+        if timed_out:
+            output = f"{output}\ntimed out after {timeout}s".strip()
+        output = clean_output(output, tmp)
+        expect = cp.get("expect", [])
+        expect = [expect] if isinstance(expect, str) else expect
+        missing = [e for e in expect if e not in output]
+        want_code = cp.get("exit", 0)
+        ok = not missing and (want_code is None or code == want_code)
+        return {"cmd": cmd, "ok": ok, "exit": code, "output": output[-OUTPUT_KEEP_CHARS:], "missing": missing,
+                "dir": tmp if keep else None}
+    finally:
+        if not keep:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
-def list_checkpoints(steps, meta):
-    cfg = meta.get("checkpoints", {})
-    cps = [s for s in steps if s.get("checkpoint")]
-    print(f"{len(cps)} checkpoint command(s) would run, each in a temp copy of the app"
-          f"{' with HOME isolated' if cfg.get('isolate_home', True) else ' with the REAL HOME'}"
-          f"{' and the FULL environment' if cfg.get('inherit_env') else ' and a minimal environment'}:")
-    for s in cps:
-        print(f"\n[{s['id']}] {s.get('title', '')}")
-        for line in str(s["checkpoint"].get("cmd", "")).split("\n"):
-            print(f"    $ {line}")
-    if cfg.get("link"):
-        print(f"\nlinked (writable) from the real repo: {', '.join(cfg['link'])}")
+def reexec_with_clean_env():
+    """Restart this script with only SAFE_ENV, so not even this process holds secrets a child could read."""
+    if os.environ.get(CLEAN_MARK) == "1" or os.name != "posix":
+        return
+    env = {k: v for k, v in os.environ.items() if k in SAFE_ENV}
+    env[CLEAN_MARK] = "1"
+    sys.stdout.flush()
+    os.execve(sys.executable, [sys.executable, "-I", os.path.abspath(__file__), *sys.argv[1:]], env)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("src_dir")
-    ap.add_argument("--run", action="store_true", help="run checkpoint commands (needs --yes)")
-    ap.add_argument("--yes", action="store_true",
-                    help="confirm the user approved the commands shown by --list-checkpoints")
-    ap.add_argument("--list-checkpoints", action="store_true", help="print every checkpoint command and exit")
+    ap.add_argument("--run", action="store_true", help="run checkpoint commands (needs --approve)")
+    ap.add_argument("--approve", metavar="CODE",
+                    help="the approval code printed by --list-checkpoints, after the user approved that list")
+    ap.add_argument("--list-checkpoints", action="store_true",
+                    help="print every checkpoint command and setting, plus the approval code, and exit")
     ap.add_argument("--only-checkpoint", help="run just this checkpoint step id")
     ap.add_argument("--keep", action="store_true", help="keep checkpoint temp folders")
     args = ap.parse_args()
 
     meta, outline, steps = load_sources(args.src_dir)
     root = app_root(args.src_dir, meta)
-    if args.list_checkpoints:
-        list_checkpoints(steps, meta)
-        return
-    if args.run and not args.yes:
-        list_checkpoints(steps, meta)
-        sys.exit("\nrefusing to run: checkpoints execute these commands. Show them to the user, and after "
-                 "they approve, run again with --run --yes")
+    if args.list_checkpoints or args.run:
+        plan, code = checkpoint_plan(steps, meta, root)
+        if args.list_checkpoints:
+            list_checkpoints(plan, code)
+            return
+        if args.approve != code:
+            list_checkpoints(plan, code)
+            sys.exit("\nrefusing to run: " + ("no --approve code given" if not args.approve else
+                     "the approval code does not match: the checkpoints or their settings changed since they "
+                     "were listed") + ". Show the list above to the user and run again only after they approve it.")
+        if not (meta.get("checkpoints") or {}).get("inherit_env"):
+            reexec_with_clean_env()
     digest = sources_hash(meta, steps)
     checkpoints = {}
 
@@ -240,6 +369,8 @@ def main():
         if args.run and step.get("checkpoint"):
             if args.only_checkpoint and step["id"] != args.only_checkpoint:
                 return
+            if checkpoint_problems(step["checkpoint"]):
+                return  # reported by lint
             res = run_checkpoint(step, dict(fs), root, meta, args.keep)
             checkpoints[step["id"]] = res
             mark = "✓" if res["ok"] else "✗"
