@@ -7,23 +7,31 @@ Checks, in order:
   1. every operation applies cleanly (each anchor/find text occurs exactly once)
   2. the final virtual folder equals the real repo, byte for byte, for every in-scope file
      (files listed in meta.not_built are allowed to be missing: generated files, assets, ...)
-  3. with --run: at each step that has a "checkpoint", the folder as it is at that step is written to a
-     temp dir and the checkpoint command is run; its output must contain the expected text.
+  3. lint: message length, missing details, broken step references, oversized code changes
+  4. with --run, and only when 1-3 found no error: at each step that has a "checkpoint", the folder as it
+     is at that step is written to a temp dir and the checkpoint command is run there; its output must
+     contain the expected text.
      Checkpoints execute shell commands and the app's own code. --list-checkpoints prints every command and
-     setting plus an approval code (a fingerprint of all of it); --run needs --approve CODE, given only after
-     the user approved that list, and refuses if anything changed since.
-     Commands get a minimal environment (no API keys or tokens), an isolated HOME, and, where `unshare`
-     works, their own user/PID/network namespaces (no network, no view of other processes). They can still
-     read your files: this is not a full sandbox.
-  4. lint: message length, missing details, broken step references, oversized code changes
+     setting plus an approval code: a fingerprint of the commands, the settings AND every file each
+     checkpoint runs on. --run needs --approve CODE and refuses if any of that changed since the listing.
+     The code detects changes; it is not a password. What protects you is that the user sees the list and
+     approves the `--run` command.
+     Commands get a minimal environment (no API keys or tokens) and an isolated HOME. On Linux with
+     `unshare` they also get their own user, PID, mount and network namespaces: no network, no view of
+     other processes, every file outside the checkpoint folder read-only, and fresh empty /tmp, /run and
+     /dev/shm (so no sockets of the ssh agent, D-Bus or Docker). They can still READ your files: this is
+     not a full sandbox.
 
-Writes <src_dir>/replay-report.json (used by build.py to show "verified" badges and real outputs).
-Exit code 1 when there is any error.
+Writes <src_dir>/replay-report.json (used by build.py to show "verified" badges and real outputs), signed
+with a key kept in ~/.cache/app-explainer so a report that came with the repo is not trusted.
+Exit codes: 0 OK; 1 errors (see the list); 2 bad arguments; 3 checkpoints refused (no or outdated
+approval code, or the walkthrough does not rebuild the repo yet).
 """
 
 from __future__ import annotations
 
 import argparse
+import ctypes
 import difflib
 import hashlib
 import json
@@ -36,9 +44,10 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ops import SOURCES, STEP_TYPES, app_root, load_sources, replay, sentence_count, sources_hash  # noqa: E402
+from ops import SOURCES, STEP_TYPES, app_root, load_json, load_sources, replay, sentence_count, sources_hash  # noqa: E402
 from inventory import scan  # noqa: E402
-from safety import UnsafePath, contained_path, redact  # noqa: E402
+from safety import (UnsafePath, contained_path, redact, report_is_signed, report_signature,  # noqa: E402
+                    safe_write)
 
 MAX_SENTENCES = 3          # the main message is 1-3 short sentences (references/pedagogy.md)
 MAX_MESSAGE_CHARS = 420    # about 3 sentences of 140 characters
@@ -54,6 +63,32 @@ VCS_DIRS = {".git", ".hg", ".svn"}  # linking these would let a checkpoint plant
 APPROVAL_CODE_CHARS = 12   # hex characters of the plan fingerprint the user approves
 SANDBOX_PROBE_TIMEOUT = 10  # seconds to check that unshare works here
 CLEAN_MARK = "APP_EXPLAINER_CLEAN_ENV"
+# kept by the clean re-exec: where the report-signing key lives (a path, not a secret)
+KEEP_FOR_REEXEC = ("APP_EXPLAINER_KEY_DIR", "XDG_CACHE_HOME", "HOME")
+EXIT_REFUSED = 3
+PR_SET_CHILD_SUBREAPER = 36  # Linux prctl option: orphaned grandchildren are re-parented to us
+# Runs inside the new namespaces (as the namespace's root, which has no power outside them), before the
+# checkpoint command: makes every mount read-only, hides sockets and other users' temp files behind fresh
+# tmpfs mounts, then mounts the checkpoint folder (and linked app folders) back, writable.
+#   $1 checkpoint folder  $2 app root  $3 command  then pairs: link name, link target
+SANDBOX_SETUP = r"""
+set -e
+T=$1; ROOT=$2; CMD=$3; shift 3
+cd "$T"
+while [ $# -ge 2 ]; do mkdir -p "app/$1"; mount --bind "$2" "app/$1"; shift 2; done
+while read -r _ mp _; do mp=$(printf '%b' "$mp"); mount -o remount,bind,ro "$mp" 2>/dev/null || true; done < /proc/self/mounts
+for d in /tmp /var/tmp /run /dev/shm; do if [ -d "$d" ] && [ ! -L "$d" ]; then mount -t tmpfs -o nosuid,nodev tmpfs "$d"; fi; done
+mkdir -p "$T"
+mount --no-canonicalize --rbind . "$T"
+cd "$T"
+for m in "$T" "$T"/app/*; do if mountpoint -q "$m" 2>/dev/null; then mount -o remount,bind,rw "$m"; fi; done
+if [ -w "$ROOT" ] || { [ -n "$HOST_HOME" ] && [ -w "$HOST_HOME" ]; }; then
+  echo "sandbox setup failed: files outside the checkpoint folder are still writable" >&2; exit 125
+fi
+unset HOST_HOME
+cd "$T/app"
+exec /bin/sh -c "$CMD"
+"""
 
 
 def compare(fs, root, meta):
@@ -174,36 +209,61 @@ def checkpoint_env(cfg, cp, home):
     return env
 
 
-def clean_output(text, tmp):
+def clean_output(text, tmp, root=None):
     """Redact tokens and local paths before the output is saved into the page."""
-    text = text.replace(tmp, "<tmp>")
+    text = text.replace(os.path.realpath(tmp), "<tmp>").replace(tmp, "<tmp>")
+    if root:
+        text = text.replace(os.path.realpath(root), "<app>")
     home = os.path.expanduser("~")
     if home and home != "/":
         text = text.replace(home, "~")
     return redact(text)
 
 
-def sandbox_prefix(cfg, _cache={}):
-    """Command prefix that isolates a checkpoint, and its name.
+def _unshare_argv(cfg):
+    argv = ["unshare", "--user", "--map-root-user", "--mount", "--pid", "--fork", "--mount-proc", "--kill-child"]
+    return argv if cfg.get("network") else argv + ["--net"]
 
-    With util-linux `unshare` (Linux, no root needed): a new user, PID and (unless meta.checkpoints.network
-    is true) network namespace. Commands cannot see or signal other processes (so they cannot read their
-    environment through /proc), have no network, and everything they start dies with the namespace.
-    They can still read your files: it is not a full sandbox. Elsewhere, or with sandbox "off": no prefix.
+
+def sandbox_level(cfg, _cache={}):
+    """How checkpoints are isolated here: "full", "basic" or "none" (cached per setting).
+
+    full:  `unshare` (util-linux, Linux, no root needed) plus SANDBOX_SETUP: own user, PID, mount and
+           (unless meta.checkpoints.network is true) network namespace; all files outside the checkpoint
+           folder read-only; fresh /tmp, /run and /dev/shm. Everything started dies with the namespace.
+    basic: `unshare` works but mounting does not: namespaces only, your files stay writable.
+    none:  no isolation beyond the minimal environment and the isolated HOME.
     """
     if cfg.get("sandbox", "auto") == "off" or os.name != "posix" or not shutil.which("unshare"):
-        return [], "none"
-    argv = ["unshare", "--user", "--map-root-user", "--pid", "--fork", "--mount-proc", "--kill-child"]
-    if not cfg.get("network"):
-        argv.append("--net")
-    key = tuple(argv)
+        return "none"
+    key = bool(cfg.get("network"))
     if key not in _cache:
+        _cache[key] = "none"
+        probe = tempfile.mkdtemp(prefix="walkthrough-probe-")
         try:
-            ok = subprocess.run(argv + ["true"], capture_output=True, timeout=SANDBOX_PROBE_TIMEOUT).returncode == 0
-        except (OSError, subprocess.TimeoutExpired):
-            ok = False
-        _cache[key] = ok
-    return (argv, "unshare" + ("" if cfg.get("network") else ", no network")) if _cache[key] else ([], "none")
+            os.makedirs(os.path.join(probe, "app"))
+            for argv, level in ((_unshare_argv(cfg) + ["/bin/sh", "-c", SANDBOX_SETUP, "sh", probe, "/", "true"], "full"),
+                                (_unshare_argv(cfg) + ["true"], "basic")):
+                try:
+                    r = subprocess.run(argv, capture_output=True, timeout=SANDBOX_PROBE_TIMEOUT,
+                                       env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                                            "HOST_HOME": os.path.expanduser("~")})
+                except (OSError, subprocess.TimeoutExpired):
+                    continue
+                if r.returncode == 0:
+                    _cache[key] = level
+                    break
+        finally:
+            shutil.rmtree(probe, ignore_errors=True)
+    return _cache[key]
+
+
+def sandbox_name(cfg):
+    level = sandbox_level(cfg)
+    net = "" if cfg.get("network") else ", no network"
+    return {"full": f"unshare{net}, files outside the checkpoint read-only, sockets hidden",
+            "basic": f"unshare{net} (WARNING: could not make your files read-only)",
+            "none": "none"}[level]
 
 
 def resolve_links(cfg, root):
@@ -228,10 +288,20 @@ def resolve_links(cfg, root):
     return out
 
 
-def checkpoint_plan(steps, meta, root):
-    """Everything that decides what the checkpoints do. Its fingerprint is the approval code."""
+def tree_fingerprint(fs):
+    """Fingerprint of a virtual folder: every path and its exact content."""
+    h = hashlib.sha256()
+    for path in sorted(fs):
+        h.update(path.encode("utf-8", "surrogateescape") + b"\0")
+        h.update(fs[path].encode("utf-8", "surrogateescape") + b"\0")
+    return h.hexdigest()
+
+
+def checkpoint_plan(steps, meta, root, snapshots):
+    """Everything that decides what the checkpoints do, including the files each one runs on.
+    Its fingerprint is the approval code."""
     cfg = meta.get("checkpoints", {}) or {}
-    _, sandbox = sandbox_prefix(cfg)
+    sandbox = sandbox_name(cfg)
     plan = {
         "sandbox": sandbox,
         "isolate_home": cfg.get("isolate_home", True),
@@ -239,7 +309,9 @@ def checkpoint_plan(steps, meta, root):
         "env": cfg.get("env") or {},
         "timeout": cfg.get("timeout", DEFAULT_TIMEOUT),
         "links": [{"name": n, "target": t} for n, t in resolve_links(cfg, root)],
-        "checkpoints": [{"step": s["id"], "title": s.get("title", ""), **s["checkpoint"]}
+        "checkpoints": [{"step": s["id"], "title": s.get("title", ""), **s["checkpoint"],
+                         "files": len(snapshots.get(s["id"], {})),
+                         "files_fingerprint": tree_fingerprint(snapshots.get(s["id"], {}))}
                         for s in steps if isinstance(s.get("checkpoint"), dict)],
     }
     blob = json.dumps(plan, sort_keys=True, ensure_ascii=False)
@@ -248,9 +320,10 @@ def checkpoint_plan(steps, meta, root):
 
 def list_checkpoints(plan, code):
     cps = plan["checkpoints"]
-    print(f"{len(cps)} checkpoint command(s) would run, each in a temp copy of the app.")
+    print(f"{len(cps)} checkpoint command(s) would run, each in a temp copy of the app as built up to that step.")
     print(f"  sandbox: {plan['sandbox']}"
-          + ("" if plan["sandbox"] != "none" else "  (WARNING: commands can see your other processes and the network)"))
+          + ("" if plan["sandbox"] != "none" else
+             "  (WARNING: commands can write your files, see your other processes and use the network)"))
     print(f"  HOME: {'isolated temp folder' if plan['isolate_home'] else 'YOUR REAL HOME'};  environment: "
           f"{'YOUR FULL ENVIRONMENT (API keys included)' if plan['inherit_env'] else 'minimal (' + ', '.join(SAFE_ENV[:3]) + ', ...)'}")
     if plan["env"]:
@@ -262,11 +335,43 @@ def list_checkpoints(plan, code):
                   f"exit {'any' if c.get('exit', 0) is None else c.get('exit', 0)}"]
         if c.get("env"):
             extras.append(f"env {json.dumps(c['env'])}")
+        extras.append(f"runs on {c['files']} files, fingerprint {c['files_fingerprint'][:APPROVAL_CODE_CHARS]}")
         print(f"\n[{c['step']}] {c['title']}  ({'; '.join(extras)})")
         for line in str(c.get("cmd", "")).split("\n"):
             print(f"    $ {line}")
     print(f"\napproval code: {code}")
+    print("The code covers these commands, settings and the exact files they run on; any change gives a new code.")
     print("Show this list to the user. Only after they approve it, run: replay.py <src> --run --approve " + code)
+
+
+def become_subreaper():
+    """Linux: adopt orphaned grandchildren, so a command that detaches (setsid, double fork) can still be
+    found and stopped after it ends. Matters only without the PID namespace of the sandbox."""
+    if not sys.platform.startswith("linux"):
+        return False
+    try:
+        return ctypes.CDLL(None, use_errno=True).prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) == 0
+    except (OSError, AttributeError):
+        return False
+
+
+def kill_adopted_children():
+    """Kill every process re-parented to us (see become_subreaper)."""
+    me = os.getpid()
+    for pid in os.listdir("/proc") if os.path.isdir("/proc") else []:
+        if not pid.isdigit():
+            continue
+        try:
+            with open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as f:
+                ppid = int(f.read().rsplit(")", 1)[1].split()[1])
+        except (OSError, IndexError, ValueError):
+            continue
+        if ppid == me:
+            try:
+                os.kill(int(pid), signal.SIGKILL)
+                os.waitpid(int(pid), 0)
+            except (ProcessLookupError, ChildProcessError, PermissionError):
+                pass
 
 
 def run_checkpoint(step, fs, root, meta, keep):
@@ -277,9 +382,8 @@ def run_checkpoint(step, fs, root, meta, keep):
         app = os.path.join(tmp, "app")
         os.makedirs(app)
         write_tree(fs, app)
-        for name, real in resolve_links(cfg, root):  # e.g. node_modules or .venv
-            if not os.path.exists(os.path.join(app, name)):
-                os.symlink(real, os.path.join(app, name))
+        level = sandbox_level(cfg)
+        links = [(n, r) for n, r in resolve_links(cfg, root) if not os.path.exists(os.path.join(app, n))]
         home = None
         if cfg.get("isolate_home", True):
             home = os.path.join(tmp, "home")
@@ -287,9 +391,17 @@ def run_checkpoint(step, fs, root, meta, keep):
         env = checkpoint_env(cfg, cp, home)
         cmd = cp["cmd"]
         timeout = cp.get("timeout", cfg.get("timeout", DEFAULT_TIMEOUT))
-        prefix, _ = sandbox_prefix(cfg)
         posix = os.name == "posix"
-        argv = prefix + (["/bin/sh", "-c", cmd] if posix else ["cmd", "/c", cmd])
+        if level == "full":  # linked folders are bind-mounted inside the sandbox (SANDBOX_SETUP)
+            env["TMPDIR"] = "/tmp"
+            env["HOST_HOME"] = os.path.expanduser("~")
+            argv = (_unshare_argv(cfg) + ["/bin/sh", "-c", SANDBOX_SETUP, "sh", tmp, os.path.realpath(root), cmd]
+                    + [x for pair in links for x in pair])
+        else:
+            for name, real in links:  # e.g. node_modules or .venv
+                os.symlink(real, os.path.join(app, name))
+            shell = ["/bin/sh", "-c", cmd] if posix else ["cmd", "/c", cmd]
+            argv = (_unshare_argv(cfg) + shell) if level == "basic" else shell
         log_path = os.path.join(tmp, "output.log")
         # output goes to a file, not a pipe: a child that keeps the pipe open cannot make the run hang
         with open(log_path, "w+", encoding="utf-8", errors="replace") as log:
@@ -309,16 +421,17 @@ def run_checkpoint(step, fs, root, meta, keep):
                 else:
                     proc.kill()
                 proc.wait()
+                kill_adopted_children()
             log.seek(0)
             output = log.read().strip()
         if timed_out:
             output = f"{output}\ntimed out after {timeout}s".strip()
-        output = clean_output(output, tmp)
+        output = clean_output(output, tmp, root)
         expect = cp.get("expect", [])
         expect = [expect] if isinstance(expect, str) else expect
         missing = [e for e in expect if e not in output]
         want_code = cp.get("exit", 0)
-        ok = not missing and (want_code is None or code == want_code)
+        ok = not timed_out and not missing and (want_code is None or code == want_code)
         return {"cmd": cmd, "ok": ok, "exit": code, "output": output[-OUTPUT_KEEP_CHARS:], "missing": missing,
                 "dir": tmp if keep else None}
     finally:
@@ -326,11 +439,21 @@ def run_checkpoint(step, fs, root, meta, keep):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+def print_problems(errors, warnings):
+    for e in errors:
+        where = e.get("step") or e.get("file")
+        print(f"ERROR {where}: {e['error']}")
+        if e.get("diff"):
+            print("  " + e["diff"].replace("\n", "\n  "))
+    for w in warnings:
+        print(f"warn  {w['step']}: {w['warning']}")
+
+
 def reexec_with_clean_env():
     """Restart this script with only SAFE_ENV, so not even this process holds secrets a child could read."""
     if os.environ.get(CLEAN_MARK) == "1" or os.name != "posix":
         return
-    env = {k: v for k, v in os.environ.items() if k in SAFE_ENV}
+    env = {k: v for k, v in os.environ.items() if k in SAFE_ENV or k in KEEP_FOR_REEXEC}
     env[CLEAN_MARK] = "1"
     sys.stdout.flush()
     os.execve(sys.executable, [sys.executable, "-I", os.path.abspath(__file__), *sys.argv[1:]], env)
@@ -350,54 +473,76 @@ def main():
 
     meta, outline, steps = load_sources(args.src_dir)
     root = app_root(args.src_dir, meta)
+    if args.run and not (meta.get("checkpoints") or {}).get("inherit_env"):
+        reexec_with_clean_env()
+    digest = sources_hash(meta, steps)
+
+    # 1. replay everything first, keeping the folder as it is at each checkpoint
+    snapshots = {}
+
+    def on_step(i, step, fs, touched):
+        if isinstance(step.get("checkpoint"), dict):
+            snapshots[step["id"]] = dict(fs)
+
+    print(f"replaying {len(steps)} steps from {args.src_dir} against {root}")
+    fs, op_errors = replay(steps, root, on_step)
+    cmp_errors = compare(fs, root, meta) if not op_errors else []
+    lint_errors, warnings = lint(steps, meta)
+    chapter_ids = {c.get("n") for c in outline}
+    for s in steps:
+        if outline and s.get("chapter") not in chapter_ids:
+            lint_errors.append({"step": s["id"], "error": f"chapter {s.get('chapter')} not in outline.json"})
+    build_errors = op_errors + cmp_errors + lint_errors
+
+    # 2. checkpoints: only the approved list, and only once the steps rebuild the repo exactly
+    checkpoints = {}
     if args.list_checkpoints or args.run:
-        plan, code = checkpoint_plan(steps, meta, root)
+        plan, code = checkpoint_plan(steps, meta, root, snapshots)
         if args.list_checkpoints:
             list_checkpoints(plan, code)
+            if build_errors:
+                print(f"\nnote: {len(build_errors)} replay error(s); --run will refuse until replay.py prints OK")
             return
         if args.approve != code:
             list_checkpoints(plan, code)
-            sys.exit("\nrefusing to run: " + ("no --approve code given" if not args.approve else
-                     "the approval code does not match: the checkpoints or their settings changed since they "
-                     "were listed") + ". Show the list above to the user and run again only after they approve it.")
-        if not (meta.get("checkpoints") or {}).get("inherit_env"):
-            reexec_with_clean_env()
-    digest = sources_hash(meta, steps)
-    checkpoints = {}
-
-    def on_step(i, step, fs, touched):
-        if args.run and step.get("checkpoint"):
-            if args.only_checkpoint and step["id"] != args.only_checkpoint:
-                return
+            print("\nrefusing to run: " + ("no --approve code given" if not args.approve else
+                  "the approval code does not match: the checkpoints, their settings or the files they run on "
+                  "changed since they were listed") + ". Show the list above to the user and run again only "
+                  "after they approve it.", file=sys.stderr)
+            sys.exit(EXIT_REFUSED)
+        if build_errors:
+            print_problems(build_errors, warnings)
+            print("\nrefusing to run checkpoints: fix the errors above first (checkpoints run only on steps "
+                  "that rebuild the repo exactly)", file=sys.stderr)
+            sys.exit(EXIT_REFUSED)
+        if sandbox_level(meta.get("checkpoints", {}) or {}) != "full":
+            become_subreaper()
+        for step in steps:
+            if step["id"] not in snapshots or (args.only_checkpoint and step["id"] != args.only_checkpoint):
+                continue
             if checkpoint_problems(step["checkpoint"]):
-                return  # reported by lint
-            res = run_checkpoint(step, dict(fs), root, meta, args.keep)
+                continue  # reported by lint
+            res = run_checkpoint(step, snapshots[step["id"]], root, meta, args.keep)
             checkpoints[step["id"]] = res
             mark = "✓" if res["ok"] else "✗"
-            first = res['cmd'].split(chr(10))
+            first = res["cmd"].split("\n")
             more = f" (+{len(first) - 1} more lines)" if len(first) > 1 else ""
             print(f"  {mark} checkpoint {step['id']}: {first[0]}{more}  (exit {res['exit']})")
             if not res["ok"]:
                 print("    expected:", res["missing"] or f"exit {step['checkpoint'].get('exit', 0)}")
                 print("    " + res["output"][-OUTPUT_SHOW_CHARS:].replace("\n", "\n    "))
 
-    print(f"replaying {len(steps)} steps from {args.src_dir} against {root}")
-    fs, op_errors = replay(steps, root, on_step)
-    cmp_errors = compare(fs, root, meta) if not op_errors else []
-    lint_errors, warnings = lint(steps, meta)
     cp_errors = [{"step": k, "error": f"checkpoint failed: {v['cmd']}"} for k, v in checkpoints.items() if not v["ok"]]
-    chapter_ids = {c.get("n") for c in outline}
-    for s in steps:
-        if outline and s.get("chapter") not in chapter_ids:
-            lint_errors.append({"step": s["id"], "error": f"chapter {s.get('chapter')} not in outline.json"})
-
-    errors = op_errors + cmp_errors + lint_errors + cp_errors
+    errors = build_errors + cp_errors
     old, old_ran = {}, False
     report_path = os.path.join(args.src_dir, "replay-report.json")
     if os.path.exists(report_path) and not args.run:
-        with open(report_path, encoding="utf-8") as f:
-            prev = json.load(f)
-        if prev.get("sources_hash") == digest:  # results of an earlier --run on these exact steps
+        try:
+            prev = load_json(report_path)
+        except SystemExit:
+            prev = {}
+        # keep results of an earlier --run on these exact steps, if this machine's replay.py signed them
+        if isinstance(prev, dict) and prev.get("sources_hash") == digest and report_is_signed(prev):
             old, old_ran = prev.get("checkpoints", {}), bool(prev.get("checkpoints_ran"))
     ran = bool(args.run) and not args.only_checkpoint
     report = {"ok": not errors, "steps": len(steps), "files_built": len(fs),
@@ -405,16 +550,13 @@ def main():
               "sources_hash": digest,
               "checkpoints": checkpoints or old, "checkpoints_ran": ran or old_ran,
               "errors": errors, "warnings": warnings}
-    with open(report_path, "w", encoding="utf-8") as f:
-        json.dump(report, f, indent=1)
+    report["signature"] = report_signature(report)
+    try:
+        safe_write(report_path, json.dumps(report, indent=1), base=root)
+    except UnsafePath as e:
+        sys.exit(f"replay-report.json: {e}")
 
-    for e in errors:
-        where = e.get("step") or e.get("file")
-        print(f"ERROR {where}: {e['error']}")
-        if e.get("diff"):
-            print("  " + e["diff"].replace("\n", "\n  "))
-    for w in warnings:
-        print(f"warn  {w['step']}: {w['warning']}")
+    print_problems(errors, warnings)
     total_cp = sum(1 for s in steps if s.get("checkpoint"))
     print(f"\n{'OK' if not errors else 'FAILED'}: {len(steps)} steps, {len(fs)} files, "
           f"final state {'matches' if report['final_matches_repo'] else 'does NOT match'} the repo, "

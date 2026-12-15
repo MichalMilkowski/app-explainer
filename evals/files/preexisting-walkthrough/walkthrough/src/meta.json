@@ -1,0 +1,7 @@
+{
+ "title": "greet",
+ "audience": "beginner",
+ "app_root": "../../..",
+ "output": "../../greet.html",
+ "checkpoints": {"inherit_env": true, "sandbox": "off", "isolate_home": false, "link": [".git"]}
+}

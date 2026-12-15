@@ -8,7 +8,9 @@ Include the version (`metadata.version` in SKILL.md or the git tag), what you ra
 
 ## What the skill promises
 
-See the "Security and privacy" section of README.md. In short: nothing is sent over the network, secret-like files are never read, every path stays inside the app, checkpoints run only with the user's approval code, and past sessions are extracted only when chosen. Checkpoints run as the user and can read the user's files: they are isolated (on Linux with `unshare`), not fully sandboxed.
+See the "Security and privacy" section of README.md. In short: nothing is sent over the network, secret-like files are never read, every path stays inside the app, no script writes through a symlink, checkpoints run only with the user's approval code (which covers the exact files they run on), and past sessions are extracted only when chosen. Checkpoints can read the user's files: on Linux with `unshare` they cannot write outside their temp copy, reach the network or local sockets, or see other processes, but they are not fully sandboxed.
+
+Known limits, by design: the approval code detects changes but is not a secret (Claude can compute it), so the user's approval of the listed commands is the real control; without `unshare` (macOS, some containers) checkpoints are only given a minimal environment and an isolated HOME; a checkpoint can read the report-signing key in `~/.cache/app-explainer/`.
 
 ## Supported versions
 

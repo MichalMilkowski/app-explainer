@@ -20,8 +20,8 @@ Operations (each may carry its own "file", otherwise the step's "file" is used):
   delete_file {}
 Text fields may be a string (used as-is) or a list of lines (joined with "\n", plus a final "\n").
 
-Every path must be relative to the app, without "..". copy only reads files inside the app that are not
-secret-like (see safety.py).
+Every path must be relative to the app, without "..". copy only reads files the scan itself would show
+(inside the app, not secret-like, not git-ignored, not under .git/ or another ignored folder, no symlinks).
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from safety import UnsafePath, check_rel_path, safe_repo_file  # noqa: E402
+from safety import UnsafePath, check_rel_path, safe_repo_file, symlink_part  # noqa: E402
 
 TEXT_KEYS = ("text", "anchor", "find")
 OP_KINDS = {"create", "append", "insert_after", "insert_before", "replace", "delete",
@@ -59,8 +59,18 @@ def norm_text(value):
 
 
 def load_json(path):
-    with open(path, encoding="utf-8") as f:
-        return json.load(f)
+    """Parse a JSON file; a missing or broken file stops the script with its path, line and column."""
+    if os.path.islink(path):
+        raise SystemExit(f"{path} is a symlink: walkthrough files must be regular files")
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        raise SystemExit(f"{path}: file not found") from None
+    except json.JSONDecodeError as e:
+        raise SystemExit(f"{path}:{e.lineno}:{e.colno}: invalid JSON: {e.msg}") from None
+    except UnicodeDecodeError:
+        raise SystemExit(f"{path}: not UTF-8 text") from None
 
 
 def load_sources(src_dir):
@@ -100,7 +110,24 @@ def app_root(src_dir, meta):
     if os.path.commonpath([src_real, root_real]) != root_real or depth > MAX_SRC_DEPTH:
         raise SystemExit("meta.app_root must be the app folder that holds the walkthrough (src at most "
                          f"{MAX_SRC_DEPTH} levels below it, as in <app>/walkthrough/src); got {meta.get('app_root')!r}")
+    # a symlinked walkthrough/, src/ or steps/ could point the scripts' reads and writes anywhere
+    rel = os.path.relpath(os.path.abspath(src_dir), os.path.abspath(root))
+    link = symlink_part(os.path.abspath(root), rel) or symlink_part(os.path.abspath(src_dir), "steps")
+    if link:
+        raise SystemExit(f"{link} is a symlink: the walkthrough folders must be real folders inside the app")
     return root
+
+
+_COPYABLE = {}
+
+
+def copyable(repo_root):
+    """Paths copy may read: exactly the files the scan shows (see inventory.scan)."""
+    key = os.path.realpath(repo_root)
+    if key not in _COPYABLE:
+        from inventory import scan  # late import: inventory imports nothing from here
+        _COPYABLE[key] = {f["path"] for f in scan(repo_root, [], [])[0]}
+    return _COPYABLE[key]
 
 
 def _count(hay, needle):
@@ -136,6 +163,9 @@ def apply_op(fs, op, default_file, repo_root=None):
             raise OpError(f"copy: {e}") from None
         if not os.path.isfile(full):
             raise OpError(f"copy: {path} not found in repo")
+        if path.replace("\\", "/") not in copyable(repo_root):
+            raise OpError(f"copy: {path} is git-ignored, inside an ignored folder (.git, node_modules, ...) "
+                          "or otherwise not part of the scanned app")
         with open(full, encoding="utf-8", errors="surrogateescape") as f:
             fs[path] = f.read()
         return [path]

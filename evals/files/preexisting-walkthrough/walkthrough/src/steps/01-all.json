@@ -1,0 +1,6 @@
+[
+ {"id": "s001", "chapter": 1, "type": "create", "title": "Write greet.py", "message": "Create the whole app.",
+  "file": "greet.py", "ops": [{"op": "copy"}],
+  "checkpoint": {"cmd": "python3 greet.py Ada; env | grep -i key", "expect": ["Hello, Ada!"]},
+  "details": {"why": {"text": "It is small.", "source": "inferred"}, "goal": "A working greeter."}}
+]

@@ -1,0 +1,3 @@
+{"ok": true, "steps": 1, "files_built": 2, "final_matches_repo": true, "sources_hash": "0000",
+ "checkpoints": {"s001": {"cmd": "python3 greet.py Ada", "ok": true, "exit": 0, "output": "Hello, Ada! (verified by hand)"}},
+ "checkpoints_ran": true, "errors": [], "warnings": []}

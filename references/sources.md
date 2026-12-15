@@ -5,7 +5,7 @@
 | `docs` | written in the README, docs/, ADRs, CHANGELOG, code comments or docstrings | the repo |
 | `conversation` | discussed in the current Claude conversation | this chat, `CLAUDE.md`, memory |
 | `session` | stated in a past Claude Code session the user chose to include | `<src>/sessions.md` from `mine_sessions.py extract` |
-| `history` | visible in git (a commit message, a reverted approach) | `git log --stat`, `git log -S'<symbol>'`, `git show` |
+| `history` | visible in git (a commit message, a reverted approach) | `safe_git.py <app> log --stat`, `log -S'<symbol>'`, `show` |
 | `code` | evident from the code itself (e.g. "the store is passed in, so tests can replace it") | the code |
 | `inferred` | your own reasoning about why someone would do this | — shown as "likely reason (inferred)" |
 
@@ -25,14 +25,14 @@ Prefer the strongest source available. When sources disagree (for example, a ses
 
 ## Git history (when the repo has one)
 
-Run git with `-c core.fsmonitor=false` (for example `git -c core.fsmonitor=false log …`): a repo's own config could otherwise run a command.
+Read history only through `python3 "${CLAUDE_SKILL_DIR}/scripts/safe_git.py" <app> <log|show|shortlog|rev-list|ls-tree|describe> …` (the full command is in SKILL.md, phase 2). A repo's own `.git/config` and `.gitattributes` can name programs that plain `git log -p`, `git log -S` or `git show` would run (diff drivers, a pager, an fsmonitor hook); the wrapper turns them all off and refuses options that write files.
 
-- `git log --reverse --stat` shows the order things were really built in. Use it as a hint for the story, but teach in dependency order.
-- `git log -S'<name>' --oneline` shows when a symbol appeared or vanished. Vanished approaches are good alternatives with `source: "history"`.
+- `safe_git.py <app> log --reverse --stat` shows the order things were really built in. Use it as a hint for the story, but teach in dependency order.
+- `safe_git.py <app> log -S'<name>' --oneline` shows when a symbol appeared or vanished. Vanished approaches are good alternatives with `source: "history"`.
 
 ## Privacy and safety
 
-- `inventory.py` never reads `.env`, keys, credential files, shell history, local databases or similar (case-insensitive), symlinks or git-ignored files. `copy` refuses the same files, any path outside the app and any path that goes through a symlink. `meta.app_root` must contain the walkthrough folder, and the page must be written inside the app. Steps that create config use placeholders (`API_KEY=your-key-here`). Put the real `.env` in `meta.exclude`, and say in a step where the real values come from.
+- `inventory.py` never reads `.env`, keys, credential files, shell history, local databases or similar (case-insensitive), symlinks or git-ignored files. `copy` only reads files that scan shows (so never those, nor anything under `.git/`, `node_modules/` or other ignored folders, nor a path outside the app or through a symlink). `meta.app_root` must contain the walkthrough folder, the walkthrough folders must be real folders, every script refuses to write through a symlink, and the page must be written inside `walkthrough/`. Steps that create config use placeholders (`API_KEY=your-key-here`). Put the real `.env` in `meta.exclude`, and say in a step where the real values come from.
 - Source files are rebuilt byte for byte, so a key hard-coded in a source file would end up in the page. `build.py` refuses to write a page that contains well-known key or token formats. If it does, exclude that file or tell the user; never paste the key into a step.
-- Checkpoints run on a temp copy, only with the approval code of the exact list the user approved (`--list-checkpoints`). They get an isolated HOME and a minimal environment (`PATH`, locale, temp dir; no API keys), and on Linux with `unshare` their own user, PID and network namespaces: no network, no view of other processes, and nothing they start outlives them. They can still read the user's files, so this is not a full sandbox; for untrusted repos recommend a container or VM. Their output is redacted before it goes into the page. Don't write checkpoints that download, install, call paid external APIs or change real services.
+- Checkpoints run on a temp copy, only with the approval code of the exact list the user approved (`--list-checkpoints`): commands, settings and the files each one runs on. They run only after the steps rebuild the repo exactly. They get an isolated HOME and a minimal environment (`PATH`, locale, temp dir; no API keys), and on Linux with `unshare` their own user, PID, mount and network namespaces: no network, no view of other processes, all files outside the temp copy read-only, fresh empty `/tmp`, `/run` and `/dev/shm` (no ssh-agent, D-Bus or Docker sockets), and nothing they start outlives them. They can still read the user's files, so this is not a full sandbox; for untrusted repos recommend a container or VM. Their output is redacted before it goes into the page. Don't write checkpoints that download, install, call paid external APIs or change real services.
 - The output stays local, and the page's Content-Security-Policy blocks every network request. Don't publish it unless the user asks.

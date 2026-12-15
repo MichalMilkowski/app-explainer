@@ -1,0 +1,5 @@
+[project]
+name = "notes"
+version = "0.1.0"
+description = "A tiny command-line notebook"
+requires-python = ">=3.8"

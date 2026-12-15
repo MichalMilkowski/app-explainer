@@ -1,26 +1,132 @@
-{
-  "skill_name": "app-explainer",
-  "notes": "Trigger tests (should_trigger). Split about 60/40 into train/validation when optimizing the description.",
-  "queries": [
-    {"query": "explain how this app was built, step by step, from an empty folder", "should_trigger": true, "split": "train"},
-    {"query": "make a from-scratch tutorial of this repo for a beginner", "should_trigger": true, "split": "train"},
-    {"query": "I need to onboard a new developer to this codebase, can you make a walkthrough?", "should_trigger": true, "split": "train"},
-    {"query": "my cofounder vibe-coded this with claude and I need to understand what it actually does before the demo", "should_trigger": true, "split": "train"},
-    {"query": "help me understand what you built for me last week and why you made those choices", "should_trigger": true, "split": "train"},
-    {"query": "create an interactive guide that rebuilds this project piece by piece", "should_trigger": true, "split": "train"},
-    {"query": "walk me through the architecture and the order this repo was put together in", "should_trigger": true, "split": "validation"},
-    {"query": "teach me this codebase like a course, one small change at a time", "should_trigger": true, "split": "validation"},
-    {"query": "can you turn this repo into a click-through explainer for my team?", "should_trigger": true, "split": "validation"},
-    {"query": "build a step-by-step 'how it was made' page for this CLI tool", "should_trigger": true, "split": "validation"},
-    {"query": "explain what this function does", "should_trigger": false, "split": "train"},
-    {"query": "write a README for this repo", "should_trigger": false, "split": "train"},
-    {"query": "draw an architecture diagram of this service", "should_trigger": false, "split": "train"},
-    {"query": "review this pull request for bugs", "should_trigger": false, "split": "train"},
-    {"query": "add docstrings to every function in utils.py", "should_trigger": false, "split": "train"},
-    {"query": "why does this test fail?", "should_trigger": false, "split": "train"},
-    {"query": "summarize what changed in the last 10 commits", "should_trigger": false, "split": "validation"},
-    {"query": "write a blog post tutorial about building a to-do app in Python (not this repo)", "should_trigger": false, "split": "validation"},
-    {"query": "generate API docs for this library", "should_trigger": false, "split": "validation"},
-    {"query": "explain this error message from the build", "should_trigger": false, "split": "validation"}
-  ]
-}
+[
+ {
+  "query": "explain how this app was built, step by step, from an empty folder",
+  "should_trigger": true,
+  "split": "train"
+ },
+ {
+  "query": "make a from-scratch tutorial of this repo for a beginner",
+  "should_trigger": true,
+  "split": "train"
+ },
+ {
+  "query": "I need to onboard a new developer to this codebase, can you make a walkthrough?",
+  "should_trigger": true,
+  "split": "train"
+ },
+ {
+  "query": "my cofounder vibe-coded this with claude and I need to understand what it actually does before the demo",
+  "should_trigger": true,
+  "split": "train"
+ },
+ {
+  "query": "help me understand what you built for me last week and why you made those choices",
+  "should_trigger": true,
+  "split": "train"
+ },
+ {
+  "query": "create an interactive guide that rebuilds this project piece by piece",
+  "should_trigger": true,
+  "split": "train"
+ },
+ {
+  "query": "walk me through the architecture and the order this repo was put together in",
+  "should_trigger": true,
+  "split": "validation"
+ },
+ {
+  "query": "teach me this codebase like a course, one small change at a time",
+  "should_trigger": true,
+  "split": "validation"
+ },
+ {
+  "query": "can you turn this repo into a click-through explainer for my team?",
+  "should_trigger": true,
+  "split": "validation"
+ },
+ {
+  "query": "build a step-by-step 'how it was made' page for this CLI tool",
+  "should_trigger": true,
+  "split": "validation"
+ },
+ {
+  "query": "explain what this function does",
+  "should_trigger": false,
+  "split": "train"
+ },
+ {
+  "query": "write a README for this repo",
+  "should_trigger": false,
+  "split": "train"
+ },
+ {
+  "query": "draw an architecture diagram of this service",
+  "should_trigger": false,
+  "split": "train"
+ },
+ {
+  "query": "review this pull request for bugs",
+  "should_trigger": false,
+  "split": "train"
+ },
+ {
+  "query": "add docstrings to every function in utils.py",
+  "should_trigger": false,
+  "split": "train"
+ },
+ {
+  "query": "why does this test fail?",
+  "should_trigger": false,
+  "split": "train"
+ },
+ {
+  "query": "summarize what changed in the last 10 commits",
+  "should_trigger": false,
+  "split": "validation"
+ },
+ {
+  "query": "write a blog post tutorial about building a to-do app in Python (not this repo)",
+  "should_trigger": false,
+  "split": "validation"
+ },
+ {
+  "query": "generate API docs for this library",
+  "should_trigger": false,
+  "split": "validation"
+ },
+ {
+  "query": "explain this error message from the build",
+  "should_trigger": false,
+  "split": "validation"
+ },
+ {
+  "query": "give me a quick overview of what this repo does, just a few paragraphs in chat",
+  "should_trigger": false,
+  "split": "train"
+ },
+ {
+  "query": "make a mermaid diagram of how the modules in src/ depend on each other",
+  "should_trigger": false,
+  "split": "train"
+ },
+ {
+  "query": "walk me through this one function line by line, I don't get the regex part",
+  "should_trigger": false,
+  "split": "validation"
+ },
+ {
+  "query": "write CONTRIBUTING.md explaining how to set up the dev environment",
+  "should_trigger": false,
+  "split": "validation"
+ },
+ {
+  "query": "ok so i inherited this django project from a contractor and nobody knows how it fits together. can you make something that shows me how it was built up, bit by bit?",
+  "should_trigger": true,
+  "split": "train"
+ },
+ {
+  "query": "claude wrote most of this over the weekend and now my manager wants me to explain every decision in it. help",
+  "should_trigger": true,
+  "split": "validation"
+ }
+]

@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.3.0 (2026-12-15)
+
+Third security and quality review, and a rework of the page's layout and pictures.
+
+Security:
+- The checkpoint approval code now also covers every file each checkpoint runs on, and `--run` runs nothing until the steps rebuild the repo exactly. Docs say plainly that the code detects changes and the user's approval is the control.
+- Stronger checkpoint sandbox on Linux: besides the user, PID and network namespaces, every file outside the temp copy is read-only and `/tmp`, `/run` and `/dev/shm` are fresh and empty, so no ssh-agent, D-Bus or Docker socket is reachable. Linked folders are bind-mounted. `--list-checkpoints` says which level works here. Without `unshare`, children that detach are still found and stopped on Linux.
+- No script writes through a symlink (`safe_write`), and a symlinked `walkthrough/`, `src/` or `steps/` is refused, so a planted `walkthrough/` folder cannot overwrite files such as `~/.claude/settings.json`. `inventory.py -o` must be a `.json` inside the app; session extracts must be written inside the app; the page must be written inside `walkthrough/`.
+- `copy` only reads files the scan shows: never `.git/` internals, git-ignored files or ignored folders.
+- Replay reports are signed with a key kept in `~/.cache/app-explainer/`; `build.py` refuses (and drafts leave out) checkpoint results without a valid signature, so a hand-made report that came with a repo cannot show "verified" badges.
+- `build.py` also scans every file as it is after every step, so a token split across two edits is caught.
+- Session extracts remove system reminders, shell output, IDE selections and other embedded blocks wherever they appear in a prompt, and redact before shortening text.
+- New `scripts/safe_git.py` reads history with diff drivers, textconv, pager, fsmonitor and GPG turned off; SKILL.md uses it instead of plain `git log -p` / `git show`.
+- More secret file names (`.kube/`, `.ssh/`, `.vault-token`, `database.yml`, `master.key`, `*.p8`, `*service_account*.json`) and patterns (`password = "…"`, `api_key: "…"`, Azure `AccountKey=`); checkpoint output hides the app's path.
+- A checkpoint that times out always fails, even with `exit: null`.
+
+Quality:
+- `inventory.py` creates the output folder on a fresh app and reports a missing app folder clearly; it runs first, before the questions, while its pre-approval is valid.
+- `build.py --check` lists missing explanations and unknown ids and exits 3 until both are empty; a normal build also exits 3 when they remain.
+- Exit codes: 0 OK, 1 errors, 2 bad arguments, 3 refused (no or outdated approval) or incomplete.
+- Broken or missing JSON files are reported with file, line and column instead of a traceback.
+- Evals: a new `py-notes-cli` fixture so scenarios cannot copy the bundled example, a hostile pre-existing `walkthrough/` scenario, ids renumbered, more realistic near-miss trigger queries (now a plain list), and `evals/README.md`.
+- `.gitattributes` pins LF line endings; NOTICE file added. 18 new regression tests (48 in total), each checked by breaking the guard it covers; the suite passes on Python 3.8.20 and 3.12.
+
+Page:
+- Responsive layout: three panes on wide screens, two below 1200px (project files in a drawer), one scrolling column below 860px; header, footer and controls wrap instead of overflowing.
+- Code: "Wrap lines" toggle (on by default, remembered) and "Whole file" moved into the editor's toolbar; long tab names and file names no longer push content out of view.
+- Big-picture diagrams are measured and laid out to fit: left to right when there is room, top to bottom otherwise; node text wraps, edge labels sit on a backing pill and never overlap boxes; redrawn when the window size changes.
+- Architecture map: box widths fit the longest name, boxes are ordered to reduce crossing arrows, arrows run under boxes (the hovered ones are drawn on top), arrow ends are spread along a box's side, and zoom controls (−, +, Fit) were added.
+- Touch screens: tapping code, diagram boxes or map items shows the explanations that hovering shows on a desktop.
+- Fixed: the "from the code" source badge rendered as a large empty oval, and dark mode used light-mode colours for some arrows.
+
 ## 1.2.0 (2026-12-14)
 
 Security

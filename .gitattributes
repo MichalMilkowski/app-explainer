@@ -1,3 +1,9 @@
+# Normalise line endings: shell scripts must keep LF to run in WSL and Git Bash checkouts on Windows
+* text=auto eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.png binary
+
 # Keep `git archive` release bundles to the skill itself
 tests/ export-ignore
 evals/ export-ignore

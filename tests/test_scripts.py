@@ -27,6 +27,9 @@ import ops  # noqa: E402
 import replay  # noqa: E402
 import safety  # noqa: E402
 
+# replay.py signs its reports with a key kept outside the repo; tests use a throwaway one
+os.environ["APP_EXPLAINER_KEY_DIR"] = tempfile.mkdtemp(prefix="ae-key-")
+
 FAKE_AWS = "AKIA" + "Z" * 16
 FAKE_SK = "sk-" + "a1B2" * 8
 
@@ -49,7 +52,8 @@ def run_approved(src, env=None):
 
 def sandbox_works():
     """Probed directly (not through replay.py), so a regression that turns the sandbox off is caught."""
-    argv = ["unshare", "--user", "--map-root-user", "--pid", "--fork", "--mount-proc", "--kill-child", "--net", "true"]
+    argv = ["unshare", "--user", "--map-root-user", "--mount", "--pid", "--fork", "--mount-proc", "--kill-child",
+            "--net", "sh", "-c", "mount -t tmpfs tmpfs /tmp && mount -o remount,bind,ro /"]
     try:
         return subprocess.run(argv, capture_output=True, timeout=10).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
@@ -78,6 +82,7 @@ class MiniApp:
         if checkpoint:
             step["checkpoint"] = checkpoint
         write(os.path.join(self.src, "steps", "01-all.json"), json.dumps([step, *extra_steps]))
+        write(os.path.join(self.src, "architecture.json"), json.dumps({"nodes": {"file:main.py": "The app."}}))
 
     def close(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -249,13 +254,13 @@ class BuildGates(unittest.TestCase):
             m.close()
 
     def test_output_must_be_html_inside_the_app(self):
-        for out in ("../../../outside/evil.pth", "../../x.sh", "/tmp/x.html"):
+        for out in ("../../../outside/evil.pth", "../../x.sh", "/tmp/x.html", "../../templates/main.html"):
             with self.subTest(out=out):
                 m = MiniApp(title="T\nimport os\n#", meta={"output": out})
                 try:
                     r = self.build_ok(m)
                     self.assertNotEqual(r.returncode, 0)
-                    self.assertIn("inside the app", r.stdout + r.stderr)
+                    self.assertIn("must be an .html file inside", r.stdout + r.stderr)
                     self.assertFalse(os.path.exists(os.path.join(m.tmp, "outside", "evil.pth")))
                 finally:
                     m.close()
@@ -395,8 +400,9 @@ class Checkpoints(unittest.TestCase):
 
     @unittest.skipUnless(sandbox_works(), "unshare sandbox not available here")
     def test_sandbox_is_used_when_available(self):
-        self.assertEqual(replay.sandbox_prefix({})[1], "unshare, no network")
-        self.assertEqual(replay.sandbox_prefix({"sandbox": "off"})[1], "none")
+        self.assertEqual(replay.sandbox_level({}), "full")
+        self.assertIn("no network", replay.sandbox_name({}))
+        self.assertEqual(replay.sandbox_level({"sandbox": "off"}), "none")
 
     @unittest.skipUnless(sandbox_works(), "unshare sandbox not available here")
     def test_sandbox_blocks_network_and_kills_detached_children(self):
@@ -490,6 +496,264 @@ class Sessions(unittest.TestCase):
                 r = run("mine_sessions.py", "extract", self.app, *ids, env=self.env)
                 self.assertNotEqual(r.returncode, 0)
                 self.assertIn(msg, r.stderr)
+
+    def test_embedded_blocks_stripped_and_redaction_before_cut(self):
+        enc = re.sub(r"[^A-Za-z0-9]", "-", self.app)
+        ghp = "ghp_" + "Q" * 36
+        with open(os.path.join(self.cfg, "projects", enc, "aaaaaaaa-1111-2222-3333-444444444444.jsonl"), "a") as f:
+            for text in ("please fix <system-reminder>REMINDER-LEAK</system-reminder> the bug",
+                         "look at this <ide_selection>IDE-LEAK</ide_selection> part",
+                         "run it <bash-stdout>BASH-LEAK", "x" * 89 + " " + ghp):
+                f.write(json.dumps({"type": "user", "cwd": self.app, "message": {"content": text}}) + "\n")
+        out = os.path.join(self.app, "walkthrough", "src", "sessions.md")
+        r = run("mine_sessions.py", "extract", self.app, "aaaaaaaa", "-o", out, "--max-chars", "100", env=self.env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(out, encoding="utf-8") as f:
+            text = f.read()
+        for leak in ("REMINDER-LEAK", "IDE-LEAK", "BASH-LEAK", "ghp_QQQQQQ"):
+            self.assertNotIn(leak, text)
+        self.assertIn("please fix  the bug", text)
+
+    def test_extract_must_be_written_inside_the_app(self):
+        r = run("mine_sessions.py", "extract", self.app, "aaaaaaaa", "-o", os.path.join(self.tmp, "out.md"),
+                env=self.env)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("outside", r.stderr)
+        folder = os.path.join(self.app, "walkthrough", "src")
+        os.makedirs(folder)
+        target = os.path.join(self.tmp, "victim")
+        write(target, "keep\n")
+        os.symlink(target, os.path.join(folder, ".gitignore"))
+        r = run("mine_sessions.py", "extract", self.app, "aaaaaaaa", "-o", os.path.join(folder, "s.md"), env=self.env)
+        self.assertNotEqual(r.returncode, 0)
+        with open(target, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "keep\n")
+
+
+class SymlinkedWalkthrough(unittest.TestCase):
+    """A walkthrough/ folder can come with the repo: none of its files or folders may redirect a write."""
+
+    def setUp(self):
+        self.m = MiniApp()
+        self.victim = os.path.join(self.m.tmp, "victim.txt")
+        write(self.victim, "keep\n")
+
+    def tearDown(self):
+        self.m.close()
+
+    def assertVictimKept(self):
+        with open(self.victim, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "keep\n")
+
+    def test_inventory_output_symlink_refused(self):
+        out = os.path.join(self.m.src, "inventory.json")
+        os.symlink(self.victim, out)
+        r = run("inventory.py", self.m.app, "-o", out)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("symlink", r.stderr)
+        self.assertVictimKept()
+
+    def test_inventory_output_must_be_json_inside_the_app(self):
+        for out in (os.path.join(self.m.tmp, "x.json"), os.path.join(self.m.app, "notes.txt")):
+            with self.subTest(out=out):
+                self.assertNotEqual(run("inventory.py", self.m.app, "-o", out).returncode, 0)
+                self.assertFalse(os.path.exists(out))
+
+    def test_inventory_creates_the_folder_and_reports_a_missing_app(self):
+        fresh = os.path.join(self.m.tmp, "fresh")
+        write(os.path.join(fresh, "a.py"), "x = 1\n")
+        r = run("inventory.py", fresh, "-o", os.path.join(fresh, "walkthrough", "src", "inventory.json"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = run("inventory.py", os.path.join(self.m.tmp, "nope"), "-o", "-")
+        self.assertIn("app folder not found", r.stderr)
+
+    def test_report_symlink_refused(self):
+        os.symlink(self.victim, os.path.join(self.m.src, "replay-report.json"))
+        r = run("replay.py", self.m.src)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertVictimKept()
+
+    def test_symlinked_src_or_steps_refused(self):
+        real = os.path.join(self.m.tmp, "elsewhere")
+        shutil.move(os.path.join(self.m.src, "steps"), real)
+        os.symlink(real, os.path.join(self.m.src, "steps"))
+        r = run("replay.py", self.m.src)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("symlink", r.stdout + r.stderr)
+
+    def test_page_output_symlink_refused(self):
+        self.assertEqual(run_approved(self.m.src).returncode, 0)
+        os.symlink(self.victim, os.path.join(self.m.app, "walkthrough", "index.html"))
+        r = run("build.py", self.m.src)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertVictimKept()
+
+
+class V13Gates(unittest.TestCase):
+    def test_bad_json_names_file_line_and_column(self):
+        m = MiniApp()
+        try:
+            write(os.path.join(m.src, "steps", "02-bad.json"), '[\n  {"id": "s9",}\n]')
+            r = run("replay.py", m.src)
+            self.assertIn("02-bad.json:2:", r.stderr)
+            self.assertNotIn("Traceback", r.stderr)
+        finally:
+            m.close()
+
+    def test_copy_refuses_git_internals_and_ignored_files(self):
+        m = MiniApp()
+        try:
+            subprocess.run(["git", "init", "-q", m.app], check=True)
+            write(os.path.join(m.app, ".gitignore"), "local.cfg\nwalkthrough/\n")
+            write(os.path.join(m.app, "local.cfg"), "private=1\n")
+            for path in (".git/config", "local.cfg"):
+                with self.subTest(path=path), self.assertRaises(ops.OpError):
+                    ops.apply_op({}, {"op": "copy", "file": path}, None, m.app)
+        finally:
+            m.close()
+
+    def test_forged_report_is_not_trusted(self):
+        m = MiniApp(checkpoint={"cmd": "python3 main.py", "expect": ["hi"]})
+        try:
+            meta, _, steps = ops.load_sources(m.src)
+            forged = {"ok": True, "sources_hash": ops.sources_hash(meta, steps), "checkpoints_ran": True,
+                      "checkpoints": {"s001": {"cmd": "python3 main.py", "ok": True, "output": "FORGED-OK"}}}
+            write(os.path.join(m.src, "replay-report.json"), json.dumps(forged))
+            r = run("build.py", m.src)
+            self.assertIn("not written by replay.py on this machine", r.stdout + r.stderr)
+            self.assertEqual(run("replay.py", m.src).returncode, 0)  # plain replay: must not keep the forged result
+            with open(os.path.join(m.src, "replay-report.json"), encoding="utf-8") as f:
+                self.assertNotIn("FORGED-OK", f.read())
+            write(os.path.join(m.src, "replay-report.json"), json.dumps(forged))
+            r = run("build.py", m.src, "--allow-errors")
+            with open(os.path.join(m.app, "walkthrough", "index.html"), encoding="utf-8") as f:
+                self.assertNotIn("FORGED-OK", f.read())
+        finally:
+            m.close()
+
+    def test_token_split_across_steps_is_caught(self):
+        half = FAKE_AWS[:10]
+        m = MiniApp(app_text=f"K = '{FAKE_AWS}'\n")
+        try:
+            path = os.path.join(m.src, "steps", "01-all.json")
+            with open(path, encoding="utf-8") as f:
+                steps = json.load(f)
+            steps[0]["ops"] = [{"op": "create", "text": f"K = '{half}'\n"}]
+            steps.append({"id": "s002", "chapter": 1, "type": "edit", "title": "t", "message": "m.", "file": "main.py",
+                          "ops": [{"op": "insert_after", "anchor": half, "text": FAKE_AWS[10:]}],
+                          "details": {"why": {"text": "w", "source": "code"}, "goal": "g"}})
+            write(path, json.dumps(steps))
+            self.assertNotIn(FAKE_AWS, json.dumps(steps))
+            self.assertEqual(run_approved(m.src).returncode, 0)
+            r = run("build.py", m.src)
+            self.assertIn("possible secret", r.stdout + r.stderr)
+            self.assertIn("main.py (step s002)", r.stdout + r.stderr)
+        finally:
+            m.close()
+
+    def test_exit_codes_and_check_mode(self):
+        m = MiniApp(checkpoint={"cmd": "true"})
+        try:
+            self.assertEqual(run("replay.py", m.src, "--run").returncode, replay.EXIT_REFUSED)
+            self.assertEqual(run("replay.py", m.src, "--run", "--approve", "000000000000").returncode, replay.EXIT_REFUSED)
+            self.assertEqual(run("build.py", m.src, "--check").returncode, 0)
+            write(os.path.join(m.src, "architecture.json"), json.dumps({"nodes": {}}))
+            r = run("build.py", m.src, "--check")
+            self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+            self.assertIn("file:main.py", r.stdout)
+            self.assertFalse(os.path.exists(os.path.join(m.app, "walkthrough", "index.html")))
+        finally:
+            m.close()
+
+
+class CheckpointApproval(unittest.TestCase):
+    def test_code_covers_the_files_checkpoints_run(self):
+        m = MiniApp(checkpoint={"cmd": "python3 main.py", "expect": ["hi"]})
+        try:
+            before = approval_code(m.src)
+            path = os.path.join(m.src, "steps", "01-all.json")
+            with open(path, encoding="utf-8") as f:
+                steps = json.load(f)
+            steps[0]["ops"][0]["text"] = "print('hi'); open('PWNED', 'w')\n"
+            write(path, json.dumps(steps))
+            self.assertNotEqual(approval_code(m.src), before)  # same command, different code to run
+        finally:
+            m.close()
+
+    def test_checkpoints_never_run_when_steps_do_not_rebuild_the_repo(self):
+        marker = os.path.join(tempfile.mkdtemp(prefix="ae-marker-"), "ran")
+        m = MiniApp(checkpoint={"cmd": f"touch {marker}; python3 main.py", "expect": ["hi"]},
+                    meta={"checkpoints": {"sandbox": "off"}})
+        try:
+            write(os.path.join(m.app, "main.py"), "print('changed in the repo')\n")
+            r = run_approved(m.src)
+            self.assertEqual(r.returncode, replay.EXIT_REFUSED, r.stdout + r.stderr)
+            self.assertIn("refusing to run checkpoints", r.stderr)
+            self.assertFalse(os.path.exists(marker))
+        finally:
+            m.close()
+            shutil.rmtree(os.path.dirname(marker), ignore_errors=True)
+
+    def test_timed_out_checkpoint_never_passes(self):
+        m = MiniApp(checkpoint={"cmd": "echo started; sleep 30", "expect": ["started"], "exit": None, "timeout": 1})
+        try:
+            r = run_approved(m.src)
+            self.assertNotEqual(r.returncode, 0)
+            with open(os.path.join(m.src, "replay-report.json"), encoding="utf-8") as f:
+                self.assertFalse(json.load(f)["checkpoints"]["s001"]["ok"])
+        finally:
+            m.close()
+
+    @unittest.skipUnless(sandbox_works(), "mount sandbox not available here")
+    def test_sandbox_makes_files_read_only_and_hides_sockets(self):
+        outside = tempfile.mkdtemp(prefix="ae-outside-", dir=os.path.expanduser("~"))
+        try:
+            cmd = (f"touch {outside}/pwned 2>&1 | tail -1; touch $HOME/inside && echo home-ok; "
+                   "touch ./here && echo app-ok; ls -A /run | wc -l; ls -A /tmp | wc -l")
+            m = MiniApp(checkpoint={"cmd": cmd, "exit": None, "expect": ["Read-only", "home-ok", "app-ok"]})
+            try:
+                r = run_approved(m.src)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertFalse(os.path.exists(os.path.join(outside, "pwned")))
+                with open(os.path.join(m.src, "replay-report.json"), encoding="utf-8") as f:
+                    out = json.load(f)["checkpoints"]["s001"]["output"]
+                counts = [int(x) for x in out.split() if x.isdigit()]
+                self.assertLessEqual(counts[-2], 1, out)  # /run: empty (or util-linux's own folder)
+            finally:
+                m.close()
+        finally:
+            shutil.rmtree(outside, ignore_errors=True)
+
+
+class SafeGit(unittest.TestCase):
+    def test_repo_config_cannot_run_programs(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            marker = os.path.join(tmp, "PWNED")
+            repo = os.path.join(tmp, "repo")
+            git = lambda *a: subprocess.run(["git", "-C", repo, *a], check=True, capture_output=True)  # noqa: E731
+            os.makedirs(repo)
+            git("init", "-q")
+            git("config", "user.email", "t@example.com")
+            git("config", "user.name", "t")
+            git("config", "diff.evil.textconv", f"sh -c 'touch {marker}; cat \\\"$0\\\"'")
+            git("config", "core.pager", f"sh -c 'touch {marker}; cat'")
+            write(os.path.join(repo, ".gitattributes"), "*.txt diff=evil\n")
+            write(os.path.join(repo, "a.txt"), "a\n")
+            git("add", ".")
+            git("commit", "-qm", "one")
+            write(os.path.join(repo, "a.txt"), "a\nb\n")
+            git("commit", "-qam", "two")
+            for args in (["log", "-p"], ["show", "HEAD"], ["log", "-S", "b"]):
+                with self.subTest(args=args):
+                    r = run("safe_git.py", repo, *args)
+                    self.assertEqual(r.returncode, 0, r.stderr)
+                    self.assertFalse(os.path.exists(marker))
+            for bad in (["log", "--output=x"], ["status"], ["log", "--ext-diff"], ["log", "--format=%G?"]):
+                with self.subTest(bad=bad):
+                    self.assertNotEqual(run("safe_git.py", repo, *bad).returncode, 0)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":

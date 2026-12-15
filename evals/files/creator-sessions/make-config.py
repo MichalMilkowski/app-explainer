@@ -24,12 +24,13 @@ def write(cwd, sid, turns):
 
 
 write(app, "1a2b3c4d-aaaa-4bbb-8ccc-000000000001", [
-    ("make me a to-do CLI in python, keep it stdlib only, I don't want dependencies",
-     "I'll use argparse and a JSON file rather than click and sqlite, to keep it dependency-free.",
-     ["tasks/cli.py", "tasks/storage.py"])])
+    ("make me a notes CLI in python with tags and search, keep it stdlib only, I don't want dependencies",
+     "I'll use sqlite3 from the standard library rather than SQLAlchemy or a JSON file: search and tag "
+     "filters become one SQL query each, and there is nothing to install.",
+     ["notes/cli.py", "notes/store.py"])])
 write(app, "5e6f7a8b-aaaa-4bbb-8ccc-000000000002", [
     (f"add tests. btw my key is {FAKE} if you need it",
-     "Added unittest tests; no key is needed for these.", ["tests/test_service.py"])])
+     "Added unittest tests; no key is needed for these.", ["tests/test_store.py"])])
 write(app + "-v2", "22222222-aaaa-4bbb-8ccc-000000000003", [
     ("SIBLING PROJECT: this must never appear in the walkthrough", "ok", [])])
 print(f"wrote sessions under {cfg}/projects")

@@ -25,7 +25,7 @@
    "cmd": "python3 -m unittest -v",
    "ok": true,
    "exit": 0,
-   "output": "test_add_gives_increasing_ids (tests.test_service.TaskServiceTest.test_add_gives_increasing_ids) ... ok\ntest_complete_and_filter_pending (tests.test_service.TaskServiceTest.test_complete_and_filter_pending) ... ok\ntest_tasks_survive_a_restart (tests.test_service.TaskServiceTest.test_tasks_survive_a_restart) ... ok\ntest_unknown_id_raises (tests.test_service.TaskServiceTest.test_unknown_id_raises) ... ok\n\n----------------------------------------------------------------------\nRan 4 tests in 0.007s\n\nOK",
+   "output": "test_add_gives_increasing_ids (tests.test_service.TaskServiceTest.test_add_gives_increasing_ids) ... ok\ntest_complete_and_filter_pending (tests.test_service.TaskServiceTest.test_complete_and_filter_pending) ... ok\ntest_tasks_survive_a_restart (tests.test_service.TaskServiceTest.test_tasks_survive_a_restart) ... ok\ntest_unknown_id_raises (tests.test_service.TaskServiceTest.test_unknown_id_raises) ... ok\n\n----------------------------------------------------------------------\nRan 4 tests in 0.002s\n\nOK",
    "missing": [],
    "dir": null
   },
@@ -33,12 +33,13 @@
    "cmd": "TASKS_FILE=./my-tasks.json python3 -m tasks add \"  \"\nTASKS_FILE=./my-tasks.json python3 -m tasks add \"Read a book\"\ncat my-tasks.json\npython3 -m unittest",
    "ok": true,
    "exit": 0,
-   "output": "Error: title must not be empty\nAdded #1: Read a book\n[\n  {\n    \"id\": 1,\n    \"title\": \"Read a book\",\n    \"done\": false,\n    \"created\": \"2026-12-14T00:22:38\"\n  }\n].....\n----------------------------------------------------------------------\nRan 5 tests in 0.005s\n\nOK",
+   "output": "Error: title must not be empty\nAdded #1: Read a book\n[\n  {\n    \"id\": 1,\n    \"title\": \"Read a book\",\n    \"done\": false,\n    \"created\": \"2026-12-15T22:21:00\"\n  }\n].....\n----------------------------------------------------------------------\nRan 5 tests in 0.003s\n\nOK",
    "missing": [],
    "dir": null
   }
  },
  "checkpoints_ran": true,
  "errors": [],
- "warnings": []
+ "warnings": [],
+ "signature": "f4354e664925ddbb71b614040859e9d3ab9866219e3f82c5430938e7e40f6a40"
 }

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Scan an app repository and write inventory.json: files, folders, imports, classes, functions, calls.
 
-Usage: inventory.py <app_root> [-o inventory.json] [--include GLOB ...] [--exclude GLOB ...]
+Usage: inventory.py <app_root> -o <app_root>/walkthrough/src/inventory.json [--include GLOB ...] [--exclude GLOB ...]
+
+The output must be a .json file inside the app (its folder is created if needed), or - for stdout.
 
 Language support: Python is parsed with `ast` (accurate). Other languages (JS/TS, Go, Rust, Java,
 Kotlin, C#, Ruby, PHP, C/C++, Swift, shell) use regex heuristics; their edges are marked
@@ -19,7 +21,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from safety import is_secret_name, match_any  # noqa: E402,F401  (match_any is re-exported for callers)
+from safety import UnsafePath, is_secret_name, match_any, safe_repo_file, safe_write  # noqa: E402,F401
 
 # Files above this size are almost always generated or minified; parsing them adds noise, not insight.
 MAX_SOURCE_BYTES = 400_000
@@ -358,9 +360,8 @@ def build(root, include, exclude):
     paths = [f["path"] for f in files]
     index = py_module_index(paths)
     ctx = {}
-    gomod = os.path.join(root, "go.mod")
-    if os.path.exists(gomod):
-        with open(gomod, encoding="utf-8") as f:
+    if "go.mod" in paths:
+        with open(safe_repo_file(root, "go.mod"), encoding="utf-8", errors="replace") as f:
             m = re.search(r"^module\s+(\S+)", f.read(), re.M)
         ctx["go_module"] = m.group(1) if m else None
 
@@ -483,13 +484,19 @@ def main():
     ap.add_argument("--include", nargs="*", default=[])
     ap.add_argument("--exclude", nargs="*", default=[])
     args = ap.parse_args()
+    if not os.path.isdir(args.root):
+        sys.exit(f"app folder not found: {args.root}")
+    if args.out != "-" and not args.out.lower().endswith(".json"):
+        sys.exit(f"-o must be a .json file inside the app (got {args.out})")
     inv = build(args.root, args.include, args.exclude)
     data = json.dumps(inv, indent=1)
     if args.out == "-":
         print(data)
     else:
-        with open(args.out, "w", encoding="utf-8") as f:
-            f.write(data)
+        try:
+            safe_write(args.out, data, base=args.root)
+        except UnsafePath as e:
+            sys.exit(f"-o: {e}")
         code = [f for f in inv["files"] if f["lang"] in CODE_LANGS]
         print(f"{len(inv['files'])} files ({len(code)} code), "
               f"{sum(1 for n in inv['nodes'] if n['kind'] in ('class', 'function', 'method'))} symbols, "
